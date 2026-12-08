@@ -116,7 +116,6 @@ export type Config = {
   palette: Palette
   openOnStart: boolean
   statusLine: boolean
-  marker: boolean
 }
 
 const safeRegExp = (source: string, fallback: string) => {
@@ -153,7 +152,6 @@ export const parseConfig = (o: Readonly<Record<string, unknown>>): Config => {
     palette: str('palette', 'theme') === 'pastel' ? 'pastel' : 'theme',
     openOnStart: bool('openOnStart', true),
     statusLine: bool('statusLine', false),
-    marker: bool('marker', true),
   }
 }
 

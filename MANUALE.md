@@ -28,13 +28,9 @@ in italiano e personalizzato.
 
 | Come | Cosa fa |
 | --- | --- |
-| Pulsante **`[ALMODS]`** sopra il prompt, a sinistra | un click apre il pannello se è chiuso, lo chiude se è aperto. Verde e in grassetto quando è aperto, grigio quando è chiuso |
-| `/almods` | come il pulsante |
+| `/almods` | apre il pannello se è chiuso, lo chiude se è aperto |
 | `/almods apri`, `/almods chiudi` | apre, chiude |
 | All'avvio | con l'opzione `openOnStart` il pannello si apre da solo nei terminali larghi almeno 144 colonne |
-
-Il pulsante cede il posto ai sondaggi di Claude Code e sparisce se richiudi la fascia sopra il prompt
-(`ctrl+x ctrl+a` o `[-]`).
 
 Il pannello si aggancia accanto alla trascrizione quando Claude Code è a schermo intero; altrimenti
 compare sopra il prompt come [riepilogo](#riepilogo-sopra-il-prompt). Con il pannello selezionato
@@ -53,7 +49,7 @@ principale, le sessioni e il registro.
 
 ```
 ╭──────────────────────────────────────────────────────────╮
-│ Opus 5.5 · principale                         ● al lavoro │
+│ PRINCIPALE · Opus 5.5                         ● al lavoro │
 │ sforzo ▮▮▮▯ high   modo auto   42 req              $1.84 │
 │ 🧠 ▰▰▰▰▰▱▱▱▱▱▱ 45% 90k/200k  ⏳ ▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱ 48:12    │
 │ 🕔 ▰▰▰▱▱▱▱▱ 19% 14:30 (3:10:00)  📅 ▰▱▱▱ 3% 12/12 09:00 (4g 2:00:00) │
@@ -205,7 +201,6 @@ In `/config`, o in `settings.json` sotto `pluginConfigs["<id>"].options`, dove `
 
 | Opzione | Default | Significato |
 | --- | --- | --- |
-| `marker` | `true` | mostra il pulsante `[ALMODS]` sopra il prompt |
 | `openOnStart` | `true` | apre il pannello all'avvio |
 | `panels` | `main,architect,gate,agents,loops,receipt,sessions,log` | pannelli visibili, in ordine |
 | `layout` | `auto` | `mini`, `compact`, `wide` o `auto` |

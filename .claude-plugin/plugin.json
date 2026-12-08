@@ -1,6 +1,6 @@
 {
   "name": "almods",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "ALMods: live agent dashboard for Claude Code, personalised fork of Flightdeck",
   "author": {
     "name": "Alessandro Vinciguerra"
@@ -105,12 +105,6 @@
       "description": "Mostra contesto, agenti, consulti e negati come testo nella status line",
       "type": "boolean",
       "default": false
-    },
-    "marker": {
-      "title": "Pulsante [ALMODS]",
-      "description": "Mostra il pulsante [ALMODS] sopra il prompt, a sinistra: apre e chiude il pannello laterale (verde quando è aperto)",
-      "type": "boolean",
-      "default": true
     }
   }
 }

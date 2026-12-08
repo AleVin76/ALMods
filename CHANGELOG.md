@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+- Titolo del box principale invertito: `PRINCIPALE · <modello>`.
+- Tolto il pulsante `[ALMODS]` sopra il prompt (e l'opzione `marker`): il pannello si apre e chiude solo con `/almods`.
+
 ## 0.2.0
 - Testi in italiano (pannelli, log, comandi, opzioni in `/config`).
 - Box principale: bordo verde quando al lavoro, rosso quando fermo; costo a destra sulla riga dello sforzo.

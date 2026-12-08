@@ -240,23 +240,6 @@ async function isPaneOpen($: EngineInterface) {
   return (await $.ui.panes().catch(() => [])).some(p => p.id === PANE)
 }
 
-/** Opens the pane when it is closed, closes it when it is open; says which. */
-async function togglePane($: EngineInterface, cfg: Config): Promise<'opened' | 'closed'> {
-  if (await isPaneOpen($)) {
-    await $.ui.close({ id: PANE })
-    refreshMarker($)
-    return 'closed'
-  }
-  await openPane($, cfg)
-  refreshMarker($)
-  return 'opened'
-}
-
-/** The status line's [ALMODS] marker follows the pane: redraw it after an open or a close. */
-function refreshMarker($: EngineInterface) {
-  $.ui.invalidate('ui.render')
-}
-
 async function resetAll($: EngineInterface) {
   await update($, main, m => ({ ...DEFAULT_MAIN, model: normalize(DEFAULT_MAIN, m).model, mode: normalize(DEFAULT_MAIN, m).mode }))
   await update($, architect, () => DEFAULT_ARCHITECT)
@@ -413,7 +396,6 @@ export const register: Register = (on, options) => {
     // No argument toggles: an open pane closes, a closed one opens.
     if (verb === 'close' || verb === 'chiudi' || (verb === '' && (await isPaneOpen($)))) {
       await $.ui.close({ id: PANE })
-      refreshMarker($)
       return { text: 'ALMods chiuso.' }
     }
     if (verb === 'reset' || verb === 'azzera') {
@@ -439,38 +421,11 @@ export const register: Register = (on, options) => {
       if (!layout) return { text: 'Uso: /almods layout auto|compact|wide|mini' }
       await update($, view, v => ({ ...normalize(DEFAULT_VIEW, v), layout }))
       const opened = await openPane($, cfg)
-      refreshMarker($)
       return { text: opened.isPlaced ? `Layout ALMods: ${layout}.` : `Layout impostato a ${layout}; il pannello non è ancora visibile: ${opened.reason}` }
     }
     const opened = await openPane($, cfg)
-    refreshMarker($)
     if (!opened.isPlaced) return { text: `ALMods non è ancora visibile: ${opened.reason}` }
     return { text: 'ALMods aperto. Selezionalo con ctrl+x tab; 1-6 espandono le schede, f/s/a aprono i dettagli dei permessi.' }
-  })
-
-  // A close by the person (its close mark, ctrl+x x) turns the marker off too.
-  on('ui.close', { id: PANE }, async ($, e, next) => {
-    const done = await next(e)
-    refreshMarker($)
-    return done
-  })
-
-  // [ALMODS] above the prompt, on the left: a button that opens or closes the side pane, green and bold
-  // while it is open. The band above the prompt takes Buttons on every surface; the status line takes
-  // no press at all. It gives way to a survey, and draws nothing while the person collapsed the band.
-  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (!cfg.marker || e.props.hasSurvey) return next(e)
-    const { Box, Button, Text } = $.ui.resolve(e)
-    const isOpen = await isPaneOpen($)
-    return (
-      <Box>
-        <Button key="almods-toggle" plain label="[ALMODS]" onPress={() => togglePane($, cfg)}>
-          <Text color={isOpen ? C.gate : C.dim} bold={isOpen}>
-            [ALMODS]
-          </Text>
-        </Button>
-      </Box>
-    )
   })
 
   on('classic.UserPromptSubmit', async ($, e, next) => {
@@ -1034,7 +989,7 @@ export const register: Register = (on, options) => {
         <Box flexDirection="column" borderStyle="round" borderColor={m.isRunning ? C.gate : C.warn} paddingX={1} width={w}>
           <Box justifyContent="space-between">
             <Text color={C.main} bold wrap="truncate">
-              {modelName} · principale
+              PRINCIPALE · {modelName}
             </Text>
             <Box flexShrink={0}>
               <Text color={m.isRunning ? C.gate : C.warn}>{m.isRunning ? '● al lavoro' : '○ inattivo'}</Text>
