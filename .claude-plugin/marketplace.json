@@ -1,0 +1,6 @@
+{
+  "name": "almods",
+  "metadata": { "description": "ALMods: personalised Claude Code agent dashboard (fork of Flightdeck)." },
+  "owner": { "name": "Alessandro Vinciguerra" },
+  "plugins": [{ "name": "almods", "source": "./", "description": "Live pane with the session's agents, permissions, cost and log." }]
+}

@@ -1,0 +1,116 @@
+{
+  "name": "almods",
+  "version": "0.2.0",
+  "description": "ALMods: live agent dashboard for Claude Code, personalised fork of Flightdeck",
+  "author": {
+    "name": "Alessandro Vinciguerra"
+  },
+  "license": "MIT",
+  "keywords": [
+    "claude-code",
+    "claude-code-mod",
+    "dashboard",
+    "agents"
+  ],
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "architectPattern": {
+      "title": "Pattern architetto",
+      "description": "Espressione regolare (senza maiuscole/minuscole) per i tipi di agente e i tool server che contano come architetto, es. advisor|architect|reviewer",
+      "type": "string",
+      "default": "advisor|architect"
+    },
+    "architectLabel": {
+      "title": "Etichetta architetto",
+      "description": "Nome mostrato per il ruolo di architetto",
+      "type": "string",
+      "default": "ARCHITETTO"
+    },
+    "gateLabel": {
+      "title": "Etichetta permessi",
+      "description": "Nome mostrato per il pannello dei permessi",
+      "type": "string",
+      "default": "PERMESSI"
+    },
+    "panels": {
+      "title": "Pannelli",
+      "description": "Pannelli separati da virgola, in ordine: main, architect, gate, agents, loops, receipt, sessions, log. Ometti un pannello per nasconderlo.",
+      "type": "string",
+      "default": "main,architect,gate,agents,loops,receipt,sessions,log"
+    },
+    "motion": {
+      "title": "Animazione",
+      "description": "Anima i connettori mentre c'è lavoro in corso, oppure tienili fermi",
+      "type": "string",
+      "options": [
+        "while-active",
+        "off"
+      ],
+      "default": "while-active"
+    },
+    "moments": {
+      "title": "Momenti architetto",
+      "description": "Mostra il momento dedotto di ogni consulto (prima del piano, errori ripetuti, prima della fine)",
+      "type": "boolean",
+      "default": true
+    },
+    "matchDescriptions": {
+      "title": "Confronta descrizioni agenti",
+      "description": "Conta un tipo di agente come architetto anche quando la sua descrizione (non solo il nome) corrisponde al pattern",
+      "type": "boolean",
+      "default": false
+    },
+    "maxCards": {
+      "title": "Schede prima delle corsie",
+      "description": "Schede agente affiancate; oltre questo numero si passa alle corsie (1-6)",
+      "type": "number",
+      "default": 3
+    },
+    "paneColumns": {
+      "title": "Larghezza pannello",
+      "description": "Colonne richieste dal pannello agganciato accanto alla trascrizione a schermo intero, almeno 40. Claude Code limita il pannello al 45% del terminale, e una larghezza trascinata a mano ha la precedenza.",
+      "type": "number",
+      "default": 66
+    },
+    "layout": {
+      "title": "Layout",
+      "description": "auto: riepilogo di massimo 8 righe sopra il prompt, due colonne da 110 colonne quando agganciato, una colonna altrimenti",
+      "type": "string",
+      "options": [
+        "auto",
+        "compact",
+        "wide",
+        "mini"
+      ],
+      "default": "auto"
+    },
+    "palette": {
+      "title": "Palette",
+      "description": "theme segue il tema di Claude Code (chiaro, scuro, daltonici); pastel usa colori fissi per terminali scuri",
+      "type": "string",
+      "options": [
+        "theme",
+        "pastel"
+      ],
+      "default": "theme"
+    },
+    "openOnStart": {
+      "title": "Apri all'avvio",
+      "description": "Apre il pannello all'avvio della sessione",
+      "type": "boolean",
+      "default": true
+    },
+    "statusLine": {
+      "title": "Testo nella status line",
+      "description": "Mostra contesto, agenti, consulti e negati come testo nella status line",
+      "type": "boolean",
+      "default": false
+    },
+    "marker": {
+      "title": "Pulsante [ALMODS]",
+      "description": "Mostra il pulsante [ALMODS] sopra il prompt, a sinistra: apre e chiude il pannello laterale (verde quando è aperto)",
+      "type": "boolean",
+      "default": true
+    }
+  }
+}
