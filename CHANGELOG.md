@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.2
+- Registro scorrevole nel terminale: tutta la storia, la riga più recente in alto.
+- Pulsante `suoni` nell'ultima riga del box principale; tolta la legenda dei colori in alto (una riga in più).
+- Pannello **anteprime**: gli artefatti pubblicati nella sessione, con link e pulsante `↗ apri` per il browser; `apri subito` li apre da soli. Un prompt che chiede un'anteprima fa pubblicare a Claude un artefatto.
+- Pagina dei suoni (`suoni` nel box principale o `/almods suoni`): un suono a fine attività e uno quando serve una risposta, ciascuno attivabile, scelto tra i suoni di Windows e da provare; le scelte restano tra le sessioni.
+
 ## 0.2.1
 - Titolo del box principale invertito: `PRINCIPALE · <modello>`.
 - Tolto il pulsante `[ALMODS]` sopra il prompt (e l'opzione `marker`): il pannello si apre e chiude solo con `/almods`.

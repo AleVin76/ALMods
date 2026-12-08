@@ -8,15 +8,17 @@ salvate. Tutti i dati vengono da eventi reali della sessione; niente esce dal co
 in italiano e personalizzato.
 
 - [Aprire e chiudere il pannello](#aprire-e-chiudere-il-pannello)
-- [Intestazione e legenda](#intestazione-e-legenda)
+- [Intestazione](#intestazione)
 - [Box principale](#box-principale)
 - [Architetto](#architetto)
 - [Permessi](#permessi)
 - [Agenti](#agenti)
 - [Altri cicli](#altri-cicli)
 - [Turno](#turno)
+- [Anteprime](#anteprime)
 - [Sessioni](#sessioni)
 - [Registro sessione](#registro-sessione)
+- [Suoni](#suoni)
 - [Riepilogo sopra il prompt](#riepilogo-sopra-il-prompt)
 - [Comandi e tasti](#comandi-e-tasti)
 - [Opzioni](#opzioni)
@@ -36,11 +38,11 @@ Il pannello si aggancia accanto alla trascrizione quando Claude Code è a scherm
 compare sopra il prompt come [riepilogo](#riepilogo-sopra-il-prompt). Con il pannello selezionato
 (`ctrl+x tab`) funzionano i [tasti](#comandi-e-tasti).
 
-## Intestazione e legenda
+## Intestazione
 
 In cima: `ALMODS · OPUS 5.5 AL LAVORO` (o `INATTIVO`) e, se c'è un architetto, `· ARCHITETTO IN CONSULTO`
-o `REPERIBILE`. Sotto, la legenda dei colori: **principale** (il modello della sessione), **agenti**,
-**permessi**, **architetto**.
+o `REPERIBILE`. Ogni ruolo ha il suo colore, preso dal tema: il titolo e il bordo dei box usano
+quello del modello principale, degli agenti, dei permessi o dell'architetto.
 
 I pannelli senza nulla da mostrare non occupano spazio: in una sessione senza subagenti vedi solo il box
 principale, le sessioni e il registro.
@@ -148,6 +150,21 @@ Il riepilogo del turno in corso o dell'ultimo concluso.
 - Concluso: `✓ ultimo turno 2m10s · 1 agente · 3 modifiche · 0 errori · +$0.42` (il costo aggiunto dal turno).
 - `architetto rivede prima della fine (dedotto)`: un consulto aperto dopo delle modifiche.
 
+## Anteprime
+
+Gli artefatti pubblicati in questa sessione (pagine su claude.ai), dal più recente, fino a 5.
+Compare dalla prima pubblicazione.
+
+| Elemento | Significato |
+| --- | --- |
+| ora · titolo | il titolo è un link: cliccandolo il terminale apre la pagina nel browser |
+| `↗ apri` | apre la pagina nel browser predefinito |
+| `● apri subito` / `○ apri subito` | se acceso, ogni nuova anteprima si apre da sola nel browser; la scelta resta tra le sessioni |
+
+Quando un prompt chiede un'anteprima (la parola *anteprima*, *anteprime* o *preview*), ALMods dice a
+Claude di produrla come artefatto pubblicato e di riportarne il link: così finisce in questo pannello.
+Il registro segna ogni pubblicazione come `anteprima · titolo`.
+
 ## Sessioni
 
 Le altre sessioni salvate dello stesso progetto, dalla più recente (fino a 5 nel pannello, 8 nel
@@ -165,8 +182,36 @@ La ripresa funziona tra un turno e l'altro; durante un turno compare un avviso. 
 ## Registro sessione
 
 Le ultime righe significative, con ora e autore: i tuoi prompt (`tu`), avvii e conclusioni degli agenti,
-consulti e consigli, modifiche ai file, errori (`✗`), permessi negati, compattazioni. Si adatta allo
-spazio libero (da 4 a 8 righe).
+consulti e consigli, modifiche ai file, errori (`✗`), permessi negati, compattazioni, anteprime.
+
+Nel terminale il registro tiene tutta la storia (le ultime 60 righe), **la più recente in alto**, e
+scorre dentro il suo box: rotella o frecce con il pannello selezionato; sotto il box una riga dice
+quante righe restano. Se gli altri box lasciano meno di 4 righe, o in un'app grafica, mostra le ultime
+righe che ci stanno (da 4 a 8), come prima.
+
+## Suoni
+
+Pagina di impostazione dei suoni: si apre con il pulsante `suoni` nell'ultima riga del box principale o con
+`/almods suoni`, e prende il posto della dashboard finché non premi `← pannello`.
+
+| Suono | Quando suona |
+| --- | --- |
+| **attività finita** | il modello ha finito di rispondere (non se interrompi tu o se il turno fallisce) |
+| **serve una risposta** | Claude Code chiede un permesso, ti fa una domanda o aspetta il tuo input |
+
+Per ciascuno:
+
+| Comando | Fa |
+| --- | --- |
+| `● attivo` / `○ spento` | accende o spegne il suono |
+| `‹` `›` | scelgono il suono precedente o successivo, e lo fanno sentire |
+| `▶ prova` | fa sentire il suono scelto |
+
+I suoni sono i file `.wav` di Windows (`C:/Windows/Media`), suonati con PowerShell: su macOS e Linux
+la pagina avvisa che non sono disponibili. Le scelte sono salvate nello store della mod e valgono per
+tutte le sessioni. All'inizio sono spenti: se hai già degli hook `Stop` o `Notification` che fanno un
+suono nelle impostazioni di Claude Code, accendendoli qui sentirai entrambi. Due suoni a meno di 3
+secondi l'uno dall'altro (un permesso e la sua notifica) ne fanno uno solo.
 
 ## Riepilogo sopra il prompt
 
@@ -181,6 +226,7 @@ l'ultimo turno. `/almods layout compact` mostra il pannello completo.
 | `/almods` | apre/chiude il pannello |
 | `/almods apri` · `chiudi` | apre · chiude |
 | `/almods azzera` | svuota agenti, permessi, consulti, registro e turno (costi, limiti e compattazioni restano) |
+| `/almods suoni` | apre la pagina dei suoni |
 | `/almods sessioni` | elenca le sessioni salvate del progetto |
 | `/almods riprendi N` | riprende la sessione N dell'elenco |
 | `/almods layout auto\|compact\|wide\|mini` | cambia il layout per questa sessione |

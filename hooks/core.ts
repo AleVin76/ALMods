@@ -14,6 +14,8 @@ import type {
   Moment,
   Receipt,
   Roster,
+  Preview,
+  SoundPrefs,
   Tally,
   ToolNote,
   Turn,
@@ -47,7 +49,7 @@ export const DEFAULT_ARCHITECT: Architect = { consults: [], ids: [], seen: [], l
 const ZERO: Tally = { rule: 0, ask: 0, cleared: 0, deny: 0 }
 export const DEFAULT_GATE: Gate = { recent: [], totals: { file: ZERO, shell: ZERO, other: ZERO } }
 export const DEFAULT_TURN: Turn = { edits: 0, errorStreak: 0, errors: 0, isReviewing: false, startedAt: 0, costAtStart: null }
-export const DEFAULT_VIEW: View = { expanded: null, gateOpen: null, layout: null }
+export const DEFAULT_VIEW: View = { expanded: null, gateOpen: null, layout: null, page: 'dash' }
 export const DEFAULT_ROSTER: Roster = { architectTypes: [] }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -99,8 +101,8 @@ export const normalizeLog = (stored: unknown): LogLine[] =>
 
 // ---------------------------------------------------------------- config
 
-export type Panel = 'main' | 'architect' | 'gate' | 'agents' | 'loops' | 'receipt' | 'sessions' | 'log'
-const PANELS: readonly Panel[] = ['main', 'architect', 'gate', 'agents', 'loops', 'receipt', 'sessions', 'log']
+export type Panel = 'main' | 'architect' | 'gate' | 'agents' | 'loops' | 'receipt' | 'previews' | 'sessions' | 'log'
+const PANELS: readonly Panel[] = ['main', 'architect', 'gate', 'agents', 'loops', 'receipt', 'previews', 'sessions', 'log']
 
 export type Config = {
   architect: RegExp
@@ -872,3 +874,74 @@ export const adviceLine = (report: string) => {
 }
 
 export const elapsedOf = (c: AgentCard, now: number) => (c.endedAt ?? now) - c.spawnedAt
+
+// ---------------------------------------------------------------- sounds
+
+export type SoundKey = keyof SoundPrefs
+export const SOUND_KEYS: readonly SoundKey[] = ['fine', 'risposta']
+/** Where Windows keeps its own sounds. */
+export const SOUND_DIR = 'C:/Windows/Media'
+/** Off until turned on: the settings may already make their own sounds at these moments. */
+export const DEFAULT_SOUNDS: SoundPrefs = {
+  fine: { on: false, file: 'Windows Notify Calendar.wav' },
+  risposta: { on: false, file: 'Windows Exclamation.wav' },
+}
+export const SOUND_LABEL: Record<SoundKey, string> = { fine: 'attività finita', risposta: 'serve una risposta' }
+
+/** A file name the sound player may be handed: a plain `.wav` name, no folder, no quote. */
+export const isSoundFile = (f: unknown): f is string => typeof f === 'string' && /^[\w .()-]{1,80}\.wav$/i.test(f)
+
+/** Stored sound settings read over their defaults; a bad file name falls back to the default. */
+export function normalizeSounds(v: unknown): SoundPrefs {
+  const o = isObject(v) ? v : {}
+  const cue = (k: SoundKey) => {
+    const c = isObject(o[k]) ? (o[k] as Record<string, unknown>) : {}
+    return { on: c.on === true, file: isSoundFile(c.file) ? c.file : DEFAULT_SOUNDS[k].file }
+  }
+  return { fine: cue('fine'), risposta: cue('risposta') }
+}
+
+/** The file before or after `current` in `files`, wrapping round; `current` when the list is empty. */
+export function stepSound(files: readonly string[], current: string, dir: 1 | -1): string {
+  if (files.length === 0) return current
+  const i = files.indexOf(current)
+  if (i < 0) return files[0] ?? current
+  return files[(i + dir + files.length) % files.length] ?? current
+}
+
+/** A sound's name as the page shows it: no extension, no `Windows ` in front. */
+export const soundName = (f: string) => f.replace(/\.wav$/i, '').replace(/^Windows /, '')
+
+// ---------------------------------------------------------------- previews (artifacts)
+
+export const MAX_PREVIEWS = 5
+/** The artifacts server's tools that publish a page and answer with its link. */
+export const isPublishTool = (tool: string) => /claude-artifacts__(publish_version|publish_files|edit_version|create_from_type|copy_file)$/.test(tool)
+/** A claude.ai link the panel may draw and hand to the browser: https, claude.ai, no space or quote. */
+export const isPreviewUrl = (u: unknown): u is string => typeof u === 'string' && /^https:\/\/claude\.ai\/[^\s"'<>\\]{1,400}$/.test(u)
+
+/** The first claude.ai artifact link in a tool's answer, whatever its shape. */
+export function previewUrlIn(answer: unknown): string | null {
+  let text = ''
+  try {
+    text = typeof answer === 'string' ? answer : JSON.stringify(answer) ?? ''
+  } catch {
+    return null
+  }
+  const found = text.replace(/\\\//g, '/').match(/https:\/\/claude\.ai\/[^\s"'<>\)\]]+/g) ?? []
+  return found.find(u => /artifact/i.test(u)) ?? found.find(isPreviewUrl) ?? null
+}
+
+/** A new preview on top; the same link again moves up with its newer title. */
+export function addPreview(list: readonly Preview[], p: Preview): Preview[] {
+  return [p, ...list.filter(x => x.url !== p.url)].slice(0, MAX_PREVIEWS)
+}
+
+/** A prompt that asks for a preview, in Italian or English. */
+export const asksPreview = (prompt: string) =>
+  // An agent's report or a task notice handed in as a prompt is not the person asking.
+  !/<agent-message\b|<task-notification\b|\[Subagent hand-back\]/.test(prompt) && /\banteprim[ae]\b|\bpreview(s)?\b/i.test(prompt)
+
+/** What the model is told when a prompt asks for a preview. */
+export const PREVIEW_HINT =
+  "ALMods: l'utente chiede un'anteprima. Producila come artefatto pubblicato con il server claude-artifacts (publish_version o publish_files) e riporta il link: ALMods lo mostra nel pannello con i pulsanti per aprirlo nel browser."

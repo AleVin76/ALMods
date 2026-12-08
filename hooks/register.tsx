@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderChildren } from 'claude-code'
 
-import type { AgentCard, Architect, Bucket, Check, Gate, Layout, LogLine, Loop, Main, Roster, SavedSession, Turn, Usage, View } from '../types'
+import type { AgentCard, Architect, Bucket, Check, Gate, Layout, LogLine, Loop, Main, Preview, Roster, SavedSession, SoundPrefs, Turn, Usage, View } from '../types'
 import {
   DEFAULT_ARCHITECT,
   addCard,
@@ -95,9 +95,23 @@ import {
   sessionTitle,
   ICON_5H,
   ICON_7D,
+  DEFAULT_SOUNDS,
+  SOUND_DIR,
+  SOUND_KEYS,
+  SOUND_LABEL,
+  isSoundFile,
+  normalizeSounds,
+  soundName,
+  stepSound,
+  PREVIEW_HINT,
+  addPreview,
+  asksPreview,
+  isPreviewUrl,
+  isPublishTool,
+  previewUrlIn,
 } from './core'
 import type { MeterInput } from './core'
-import type { Config, Panel } from './core'
+import type { Config, Panel, SoundKey } from './core'
 
 const PANE = 'almods'
 const TITLE = 'ALMods'
@@ -118,6 +132,10 @@ const receipt = atom({ plugin: 'almods', key: 'receipt' } as const, null)
 const view = atom({ plugin: 'almods', key: 'view' } as const, DEFAULT_VIEW)
 const roster = atom({ plugin: 'almods', key: 'roster' } as const, DEFAULT_ROSTER)
 const sessions = atom({ plugin: 'almods', key: 'sessions' } as const, [])
+const sounds = atom({ plugin: 'almods', key: 'sounds' } as const, DEFAULT_SOUNDS)
+const soundFiles = atom({ plugin: 'almods', key: 'soundFiles' } as const, [])
+const previews = atom({ plugin: 'almods', key: 'previews' } as const, [])
+const previewAuto = atom({ plugin: 'almods', key: 'previewAuto' } as const, false)
 
 type ServerBlock = { type: string; id?: string; name?: string; tool_use_id?: string }
 
@@ -312,6 +330,94 @@ async function resumeSession($: EngineInterface, id: string): Promise<string> {
 }
 
 /** The prompt cache's lifetime, resolved as Claude Code does it; written only when it changes. */
+// ---------------------------------------------------------------- sounds
+
+/** Key of the sound settings in the mod's own store, which every session reads. */
+const SOUNDS_KEY = 'suoni'
+
+async function getSounds($: EngineInterface): Promise<SoundPrefs> {
+  return normalizeSounds(await read($, sounds))
+}
+
+/** The stored settings into this session's state, where the pane reads them. */
+async function loadSounds($: EngineInterface) {
+  const stored = await $.store.get(SOUNDS_KEY).catch(() => undefined)
+  await update($, sounds, () => normalizeSounds(stored))
+}
+
+/** One change to the settings: this session's state now, the store for every later session. */
+async function changeSounds($: EngineInterface, change: (p: SoundPrefs) => SoundPrefs) {
+  const next = change(await getSounds($))
+  await update($, sounds, () => next)
+  await $.store.set(SOUNDS_KEY, next).catch(() => undefined)
+}
+
+/** The `.wav` files of Windows' sounds folder, sorted; none elsewhere. */
+async function refreshSoundFiles($: EngineInterface) {
+  const entries = await $.fs.list(SOUND_DIR).catch(() => [])
+  const files = entries
+    .filter(f => f.kind === 'file' && isSoundFile(f.name))
+    .map(f => f.name)
+    .sort((a, b) => a.localeCompare(b))
+  await update($, soundFiles, () => files)
+}
+
+/**
+ * Plays a file of Windows' sounds folder through PowerShell: a Windows terminal has no player of its
+ * own for `$.audio.play`. The path reaches PowerShell in a variable, never inside the command text.
+ */
+async function playSound($: EngineInterface, file: string) {
+  if (!isSoundFile(file)) throw new Error(`nome di file non valido: ${file}`)
+  const run = await $.process.run(
+    ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', '(New-Object System.Media.SoundPlayer $env:ALMODS_WAV).PlaySync()'],
+    { env: { ALMODS_WAV: `${SOUND_DIR}/${file}` }, timeoutMs: 15_000 },
+  )
+  if (run.exitCode !== 0) throw new Error(run.stderr.trim() || `uscita ${run.exitCode}`)
+}
+
+let lastCueAt = Number.NEGATIVE_INFINITY
+/** Plays a cue if it is on, without holding the hook; a cue right after another (a permission prompt and its notification) is skipped. */
+async function cue($: EngineInterface, key: SoundKey) {
+  const p = await getSounds($)
+  if (!p[key].on) return
+  const now = await $.clock.now()
+  if (now - lastCueAt < 3000) return
+  lastCueAt = now
+  void playSound($, p[key].file).catch(() => undefined)
+}
+
+// ---------------------------------------------------------------- previews (artifacts)
+
+/** Key of the auto-open choice in the mod's own store. */
+const PREVIEW_AUTO_KEY = 'anteprime.auto'
+
+async function getPreviews($: EngineInterface): Promise<Preview[]> {
+  return listOf<Preview>(await read($, previews)).filter(x => x && isPreviewUrl(x.url))
+}
+
+async function setPreviewAuto($: EngineInterface, on: boolean) {
+  await update($, previewAuto, () => on)
+  await $.store.set(PREVIEW_AUTO_KEY, on).catch(() => undefined)
+}
+
+/** Opens a claude.ai link in the default browser; the link reaches PowerShell in a variable. */
+async function openUrl($: EngineInterface, url: string) {
+  if (!isPreviewUrl(url)) throw new Error('link non valido')
+  const run = await $.process.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', 'Start-Process $env:ALMODS_URL'], {
+    env: { ALMODS_URL: url },
+    timeoutMs: 15_000,
+  })
+  if (run.exitCode !== 0) throw new Error(run.stderr.trim() || `uscita ${run.exitCode}`)
+}
+
+async function tryOpen($: EngineInterface, url: string) {
+  try {
+    await openUrl($, url)
+  } catch (err) {
+    $.ui.toast(`Link non aperto: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
 async function refreshTtl($: EngineInterface) {
   // Each name spelled out: the engine lists the variables a module reads.
   const orNone = (v: string | null | undefined) => v ?? undefined
@@ -348,7 +454,7 @@ export const register: Register = (on, options) => {
     await $.command.register({
       name: 'almods',
       description: 'ALMods, la dashboard live degli agenti: apri, chiudi, azzera o imposta il layout',
-      argumentHint: '[apri|chiudi|azzera|sessioni|riprendi N|layout auto|compact|wide|mini]',
+      argumentHint: '[apri|chiudi|azzera|suoni|sessioni|riprendi N|layout auto|compact|wide|mini]',
     })
     await migrate($)
     // A host without usage (headless, an SDK host, a session not yet bound) just starts without it.
@@ -370,6 +476,10 @@ export const register: Register = (on, options) => {
       }))
     }
     await refreshTtl($)
+    await loadSounds($)
+    const autoOpen = (await $.store.get(PREVIEW_AUTO_KEY).catch(() => undefined)) === true
+    await update($, previewAuto, () => autoOpen)
+    void refreshSoundFiles($).catch(() => undefined)
     if (cfg.openOnStart) void openPane($, cfg).catch(() => undefined)
     await refreshStatus($, cfg)
     const done = await next(e)
@@ -403,6 +513,11 @@ export const register: Register = (on, options) => {
       await refreshStatus($, cfg)
       return { text: 'ALMods azzerato.' }
     }
+    if (verb === 'suoni' || verb === 'sounds') {
+      await update($, view, v => ({ ...normalize(DEFAULT_VIEW, v), page: 'suoni' as const }))
+      const opened = await openPane($, cfg)
+      return { text: opened.isPlaced ? 'ALMods: impostazioni dei suoni.' : `Il pannello non è ancora visibile: ${opened.reason}` }
+    }
     if (verb === 'sessioni' || verb === 'sessions') {
       await refreshSessions($)
       const list = await getSessions($)
@@ -430,7 +545,10 @@ export const register: Register = (on, options) => {
 
   on('classic.UserPromptSubmit', async ($, e, next) => {
     await noteMode($, e.permission_mode)
-    return next(e)
+    const done = await next(e)
+    // A preview is asked for: the model is told to publish it as an artifact, whose link the panel shows.
+    if (typeof e.prompt === 'string' && asksPreview(e.prompt)) return { ...done, additionalContext: [...(done.additionalContext ?? []), PREVIEW_HINT] }
+    return done
   })
 
   on('agent.offer', async ($, e, next) => {
@@ -610,7 +728,15 @@ export const register: Register = (on, options) => {
     return verdict
   })
 
+  // A permission prompt, or Claude Code waiting on the person: an answer is needed.
+  on('classic.Notification', async ($, e, next) => {
+    await cue($, 'risposta')
+    return next(e)
+  })
+
   on('tool.call', async ($, e, next) => {
+    // A question to the person waits for the answer inside the call.
+    if (String(e.tool) === 'AskUserQuestion' && !e.agentId) await cue($, 'risposta')
     callLoop.set(e.tool_use_id, e.agentId ?? null)
     const ran = await next(e).finally(() => callLoop.delete(e.tool_use_id))
     const didRun = ran.deny === undefined
@@ -633,6 +759,18 @@ export const register: Register = (on, options) => {
       return ran
     }
     const hasFailed = didRun && ran.isError === true
+    // A published artifact: its link goes to the previews panel, and to the browser when auto-open is on.
+    if (didRun && !hasFailed && isPublishTool(String(e.tool))) {
+      const url = previewUrlIn(ran.result ?? ran.content ?? ran.text)
+      if (url) {
+        const fields = e as unknown as { title?: unknown; artifact_title?: unknown }
+        const title = typeof fields.title === 'string' && fields.title ? fields.title : typeof fields.artifact_title === 'string' ? fields.artifact_title : 'artefatto'
+        const at = await $.clock.now()
+        await update($, previews, list => addPreview(listOf<Preview>(list), { url, title: stripControl(title), at }))
+        await say($, await whoIs($, e.agentId), `anteprima · ${shorten(stripControl(title), 40)}`, 'done', e.agentId ?? null)
+        if ((await read($, previewAuto)) === true) void tryOpen($, url)
+      }
+    }
     const isEdit = !hasFailed && didRun && EDIT_TOOLS.has(e.tool)
     const t0 = await getTurn($)
     if (isEdit || hasFailed || (!e.agentId && t0.errorStreak > 0)) {
@@ -736,6 +874,7 @@ export const register: Register = (on, options) => {
       await update($, receipt, () => r)
       await update($, main, m => ({ ...normalize(DEFAULT_MAIN, m), isRunning: false }))
       await refreshStatus($, cfg)
+      if (e.reason === 'answer') await cue($, 'fine')
       return done
     }
     if ((await getArchitect($)).ids.includes(id)) {
@@ -785,11 +924,11 @@ export const register: Register = (on, options) => {
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const els = $.ui.resolve(e)
-    const { Box, Text, Button } = els
+    const { Box, Text, Button, Link } = els
     const hasClient = 'Client' in els
     const hasRail = hasClient && !faulted.has(faultKey(e.surface, 'rail.tsx'))
     const hasClock = hasClient && !faulted.has(faultKey(e.surface, 'elapsed.tsx'))
-    const [m, u, a, g, cards, lp, lines, t, r, v, now, mono, ss] = await Promise.all([
+    const [m, u, a, g, cards, lp, lines, t, r, v, now, mono, ss, pv, pvAuto] = await Promise.all([
       getMain($),
       getUsage($),
       getArchitect($),
@@ -803,9 +942,82 @@ export const register: Register = (on, options) => {
       $.clock.now(),
       (monoRead ??= readMono($)),
       getSessions($),
+      getPreviews($),
+      read($, previewAuto),
     ])
     // The body's own width, down to the narrowest dock Claude Code seats (24): a wider drawing is cut off at the frame.
     const W = Math.max(24, e.props.bodyColumns)
+    const setPage = (page: 'dash' | 'suoni') => update($, view, x => ({ ...normalize(DEFAULT_VIEW, x), page }))
+
+    // ---- sounds setup page: in place of the dashboard until closed
+    if (v.page === 'suoni') {
+      const [snd, files] = await Promise.all([getSounds($), read($, soundFiles)])
+      const list = listOf<string>(files)
+      const tryPlay = async (file: string) => {
+        try {
+          await playSound($, file)
+        } catch (err) {
+          $.ui.toast(`Suono non riprodotto: ${err instanceof Error ? err.message : String(err)}`)
+        }
+      }
+      const cueBox = (k: SoundKey) => {
+        const c = snd[k]
+        const step = (dir: 1 | -1) => async () => {
+          const file = stepSound(list, c.file, dir)
+          await changeSounds($, p => ({ ...p, [k]: { ...p[k], file } }))
+          void tryPlay(file)
+        }
+        return (
+          <Box key={`snd-${k}`} flexDirection="column" borderStyle="round" borderColor={c.on ? C.gate : C.faint} paddingX={1} marginTop={1} width={W}>
+            <Box justifyContent="space-between">
+              <Text color={c.on ? C.gate : C.dim} bold wrap="truncate">
+                {SOUND_LABEL[k]}
+              </Text>
+              <Box flexShrink={0}>
+                <Button
+                  key={`snd-${k}-on`}
+                  plain
+                  label={c.on ? '● attivo' : '○ spento'}
+                  onPress={() => changeSounds($, p => ({ ...p, [k]: { ...p[k], on: !p[k].on } }))}
+                />
+              </Box>
+            </Box>
+            <Box columnGap={1} width={W - 4} overflow="hidden">
+              <Box flexShrink={0}>
+                <Button key={`snd-${k}-prev`} plain label="‹" onPress={step(-1)} />
+              </Box>
+              <Box flexGrow={1} overflow="hidden">
+                <Text wrap="truncate">{soundName(c.file)}</Text>
+              </Box>
+              <Box flexShrink={0} columnGap={1}>
+                <Button key={`snd-${k}-next`} plain label="›" onPress={step(1)} />
+                <Button key={`snd-${k}-test`} plain label="▶ prova" onPress={() => tryPlay(c.file)} />
+              </Box>
+            </Box>
+          </Box>
+        )
+      }
+      return (
+        <Box flexDirection="column" width={W}>
+          <Box justifyContent="space-between" width={W}>
+            <Text bold wrap="truncate">
+              SUONI · impostazioni
+            </Text>
+            <Box flexShrink={0}>
+              <Button key="snd-back" plain label="← pannello" onPress={() => setPage('dash')} />
+            </Box>
+          </Box>
+          {SOUND_KEYS.map(cueBox)}
+          <Box marginTop={1} width={W}>
+            <Text color={C.faint} wrap="wrap">
+              {list.length === 0
+                ? `Cartella ${SOUND_DIR} non trovata: i suoni funzionano solo su Windows.`
+                : `‹ › cambiano suono (e lo fanno sentire), ▶ prova lo ripete. I file vengono da ${SOUND_DIR}; le scelte valgono per tutte le sessioni.`}
+            </Text>
+          </Box>
+        </Box>
+      )
+    }
     const layout = v.layout ?? cfg.layout
     const isWide = layout === 'wide' || (layout === 'auto' && W >= 110)
     const colW = isWide ? Math.floor((W - 2) / 2) : W
@@ -823,6 +1035,7 @@ export const register: Register = (on, options) => {
       agents: cards.length === 0,
       loops: lp.length === 0,
       receipt: !m.isRunning && !r,
+      previews: pv.length === 0,
       sessions: ss.length === 0,
       log: false,
     }
@@ -864,8 +1077,8 @@ export const register: Register = (on, options) => {
       </Box>
     )
     // A terminal's border row stands apart from the text above it; a graphical surface draws the
-    // border flush against it, so the legend keeps one row of air there.
-    const legendGap = isTerminal ? 0 : 1
+    // border flush against it, so the header keeps one row of air there.
+    const headGap = isTerminal ? 0 : 1
 
     // A line of coloured pieces, drawn as a row of boxes the way the log draws its lines. A Text nesting
     // coloured Texts truncates as one line in a terminal, but the desktop app wraps each nested piece on its
@@ -1034,7 +1247,14 @@ export const register: Register = (on, options) => {
                 inner,
               )
             : null}
-          {m.speed ? <Text dimColor wrap="truncate">{`ultima req  ${fmtSpeed(m.speed)}`}</Text> : null}
+          <Box key="main-last" width={inner} justifyContent="space-between" columnGap={1}>
+            <Text dimColor wrap="truncate">
+              {m.speed ? `ultima req  ${fmtSpeed(m.speed)}` : ''}
+            </Text>
+            <Box flexShrink={0}>
+              <Button key="open-sounds-btn" plain dimColor label="suoni" onPress={() => setPage('suoni')} />
+            </Box>
+          </Box>
         </Box>
       )
     }
@@ -1356,6 +1576,33 @@ export const register: Register = (on, options) => {
       )
     }
 
+    // ---- artifacts published in this session: the link opens in the browser
+    const previewsPanel = (w: number) => (
+      <Box flexDirection="column" borderStyle="round" borderColor={C.main} paddingX={1} width={w}>
+        <Box justifyContent="space-between">
+          <Text color={C.main} bold wrap="truncate">
+            anteprime
+          </Text>
+          <Box flexShrink={0}>
+            <Button key="previews-auto" plain dimColor={!pvAuto} label={pvAuto ? '● apri subito' : '○ apri subito'} onPress={() => setPreviewAuto($, !pvAuto)} />
+          </Box>
+        </Box>
+        {pv.map((x, i) => (
+          <Box key={`preview-row-${i}`} width={w - 4} columnGap={1} overflow="hidden">
+            <Box flexShrink={0}>
+              <Text color={C.faint}>{fmtClock(x.at)}</Text>
+            </Box>
+            <Box flexGrow={1} overflow="hidden">
+              <Link href={x.url} label={shorten(x.title, Math.max(6, w - 4 - 6 - 8))} />
+            </Box>
+            <Box flexShrink={0}>
+              <Button key={`preview-open-${i}`} plain label="↗ apri" onPress={() => tryOpen($, x.url)} />
+            </Box>
+          </Box>
+        ))}
+      </Box>
+    )
+
     // ---- saved sessions of this project: a press resumes one, as /resume does
     const shownSessions = ss.slice(0, 5)
     const sessionsPanel = (w: number) => (
@@ -1388,35 +1635,46 @@ export const register: Register = (on, options) => {
     )
 
     // ---- log: whatever rows the other panels leave, 4 to 8
-    // The main box's speed line, the legend's gap and the gap above the log are a row each.
-    const used = 2 + legendGap + 5 + (m.speed ? 1 : 0) + 1 + (showArchitect ? 6 : 0) + 6 + (v.gateOpen ? 5 : 0) + (cards.length > cfg.maxCards ? 3 + Math.min(6, cards.length) : 8) + (expandedCard ? 8 : 0) + (lp.length ? 1 : 0) + (ss.length > 0 ? 3 + shownSessions.length : 0) + 3
+    // The header, its gap on a graphical surface, the main box's last line and the gap above the log are a row each.
+    const used = 1 + headGap + 5 + 1 + 1 + (showArchitect ? 6 : 0) + 6 + (v.gateOpen ? 5 : 0) + (cards.length > cfg.maxCards ? 3 + Math.min(6, cards.length) : 8) + (expandedCard ? 8 : 0) + (lp.length ? 1 : 0) + (ss.length > 0 ? 3 + shownSessions.length : 0) + (pv.length > 0 ? 3 + pv.length : 0) + 3
     const bodyRows = e.props.scroll?.bodyRows ?? e.viewport?.rows ?? 40
     const nLog = logRows(bodyRows, used)
-    const shownLines = (viewed ? lines.filter(l => l.agentId === viewed) : lines).slice(-nLog)
+    const allLines = viewed ? lines.filter(l => l.agentId === viewed) : lines
+    // In a terminal the log scrolls inside its box, newest on top, with the whole history kept; where the
+    // other panels leave it under 4 rows, or on another surface, it shows its last rows as before.
+    const isLogScroll = isTerminal && bodyRows - used >= 4
+    const shownLines = isLogScroll ? [...allLines].reverse() : allLines.slice(-nLog)
     const colorOf = (l: LogLine) =>
       l.kind === 'error' ? C.warn : l.kind === 'consult' ? C.arch : l.who === WHO_MAIN ? C.main : l.who === WHO_GATE ? C.gate : l.who === WHO_YOU ? C.text : C.agent
     // Below 40 columns a line keeps its minute, not its second, and a shorter name.
+    const logRow = (w: number) => (l: LogLine, i: number) => (
+      <Box key={`log-${i}`}>
+        <Box width={w < 40 ? 6 : 9} flexShrink={0}>
+          <Text color={C.faint}>{w < 40 ? fmtClock(l.at).slice(0, 5) : fmtClock(l.at)}</Text>
+        </Box>
+        <Box width={w < 40 ? 9 : 13} flexShrink={0}>
+          <Text color={colorOf(l)} bold wrap="truncate">
+            {l.who}
+          </Text>
+        </Box>
+        <Text color={l.kind === 'error' ? C.warn : C.text} wrap="truncate">
+          {l.text}
+        </Text>
+      </Box>
+    )
     const logPanel = (w: number) => (
       <Box flexDirection="column" borderStyle="round" borderColor={C.faint} paddingX={1} marginTop={1} width={w}>
         <Text dimColor wrap="truncate">
           {viewed ? 'registro sessione · questo agente' : 'registro sessione'}
         </Text>
         {shownLines.length === 0 ? <Text color={C.faint}>ancora niente</Text> : null}
-        {shownLines.map(l => (
-          <Box>
-            <Box width={w < 40 ? 6 : 9} flexShrink={0}>
-              <Text color={C.faint}>{w < 40 ? fmtClock(l.at).slice(0, 5) : fmtClock(l.at)}</Text>
-            </Box>
-            <Box width={w < 40 ? 9 : 13} flexShrink={0}>
-              <Text color={colorOf(l)} bold wrap="truncate">
-                {l.who}
-              </Text>
-            </Box>
-            <Text color={l.kind === 'error' ? C.warn : C.text} wrap="truncate">
-              {l.text}
-            </Text>
+        {isLogScroll && shownLines.length > 0 ? (
+          <Box key="log-scroll" flexDirection="column" overflowY="scroll">
+            {shownLines.map(logRow(w))}
           </Box>
-        ))}
+        ) : (
+          shownLines.map(logRow(w))
+        )}
       </Box>
     )
 
@@ -1433,9 +1691,11 @@ export const register: Register = (on, options) => {
                 ? loopsPanel(w)
                 : p === 'receipt'
                   ? receiptPanel(w)
-                  : p === 'sessions'
-                    ? sessionsPanel(w)
-                    : logPanel(w)
+                  : p === 'previews'
+                    ? previewsPanel(w)
+                    : p === 'sessions'
+                      ? sessionsPanel(w)
+                      : logPanel(w)
 
     // Panels with the flow between them; the agents panel draws its own rails.
     const column = (ps: Panel[], w: number) => {
@@ -1449,7 +1709,7 @@ export const register: Register = (on, options) => {
           {ps.map((p, i) => {
             const prev = ps[i - 1]
             const link =
-              i === 0 || p === 'agents' || (prev === 'agents' && agentsEndsConnected) || p === 'log' || p === 'loops' || prev === 'loops' || p === 'sessions'
+              i === 0 || p === 'agents' || (prev === 'agents' && agentsEndsConnected) || p === 'log' || p === 'loops' || prev === 'loops' || p === 'sessions' || p === 'previews'
                 ? null
                 : rail(`link-${p}`, p === 'architect' ? advising : m.isRunning, p === 'architect' ? C.arch : C.main, w)
             return (
@@ -1563,21 +1823,11 @@ export const register: Register = (on, options) => {
       )
     }
 
-    const legend = fitLegend(
-      [
-        { label: 'principale', color: C.main },
-        { label: 'agenti', color: C.agent },
-        { label: cfg.gateLabel.toLowerCase(), color: C.gate },
-        ...(showArchitect ? [{ label: cfg.architectLabel.toLowerCase(), color: C.arch }] : []),
-      ],
-      W,
-    )
-
     const body = isWide ? (
       <Box flexDirection="column">
         <Box columnGap={2}>
           {column(panels.filter(p => p === 'main' || p === 'architect' || p === 'gate'), colW)}
-          {column(panels.filter(p => p === 'agents' || p === 'loops' || p === 'receipt' || p === 'sessions'), colW)}
+          {column(panels.filter(p => p === 'agents' || p === 'loops' || p === 'receipt' || p === 'previews' || p === 'sessions'), colW)}
         </Box>
         {panels.includes('log') ? logPanel(W) : null}
       </Box>
@@ -1606,16 +1856,7 @@ export const register: Register = (on, options) => {
           1,
           'center',
         )}
-        <Box key="legend" justifyContent="center" columnGap={2} marginBottom={legendGap}>
-          {legend.map(l => (
-            <Box flexShrink={0}>
-              <Text>
-                <Text color={l.color}>■</Text>
-                <Text dimColor>{` ${l.label}`}</Text>
-              </Text>
-            </Box>
-          ))}
-        </Box>
+        {headGap > 0 ? <Box key="head-gap" height={headGap} /> : null}
         {body}
         {svgLanes}
       </Box>

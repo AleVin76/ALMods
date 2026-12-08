@@ -116,7 +116,19 @@ export type Receipt = {
 
 export type Layout = 'auto' | 'compact' | 'wide' | 'mini'
 
-export type View = { expanded: string | null; gateOpen: Bucket | null; layout: Layout | null }
+export type View = { expanded: string | null; gateOpen: Bucket | null; layout: Layout | null; page?: Page }
+
+/** What the pane shows: the dashboard, or the sounds setup page. */
+export type Page = 'dash' | 'suoni'
+
+/** One sound cue: whether it plays, and which file of the system's sounds folder. */
+export type SoundCue = { on: boolean; file: string }
+
+/** The sound settings, kept between sessions: at the end of a task, and when an answer is needed. */
+export type SoundPrefs = { fine: SoundCue; risposta: SoundCue }
+
+/** An artifact published in this session: its claude.ai link, its title, when. */
+export type Preview = { url: string; title: string; at: number }
 
 export type Roster = { architectTypes: string[] }
 
@@ -139,6 +151,10 @@ declare module 'claude-code' {
       view: View
       roster: Roster
       sessions: SavedSession[]
+      sounds: SoundPrefs
+      soundFiles: string[]
+      previews: Preview[]
+      previewAuto: boolean
     }
   }
 }
