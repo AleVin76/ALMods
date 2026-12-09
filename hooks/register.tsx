@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderChildren } from 'claude-code'
 
-import type { PlanInfo, PlanItem } from '../types'
+import type { PlanInfo, PlanItem, TouchedFile } from '../types'
 import type { AgentCard, Architect, Bucket, Check, Gate, Layout, LogLine, Loop, Main, Preview, Roster, SavedSession, SoundPrefs, Turn, Usage, View } from '../types'
 import {
   DEFAULT_ARCHITECT,
@@ -123,7 +123,22 @@ import {
   isSkippedDir,
   MAX_PLAN_FILES,
   MAX_SCAN_DIRS,
+  MAX_EXPLORE_ENTRIES,
+  exploreMove,
+  exploreScroll,
+  exploreWindow,
+  scrollThumb,
+  isDeletableRel,
+  MAX_TOUCHED,
+  cleanOpen,
+  sizeParts,
+  isRunnableFile,
+  relUnder,
+  toggleOpen,
+  treeKey,
+  walkTree,
 } from './core'
+import type { TreeEntry } from './core'
 import type { MeterInput } from './core'
 import type { Config, Panel, SoundKey } from './core'
 
@@ -151,6 +166,7 @@ const soundFiles = atom({ plugin: 'almods', key: 'soundFiles' } as const, [])
 const previews = atom({ plugin: 'almods', key: 'previews' } as const, [])
 const previewAuto = atom({ plugin: 'almods', key: 'previewAuto' } as const, false)
 const plans = atom({ plugin: 'almods', key: 'plans' } as const, [])
+const touched = atom({ plugin: 'almods', key: 'touched' } as const, [])
 
 type ServerBlock = { type: string; id?: string; name?: string; tool_use_id?: string }
 
@@ -546,6 +562,79 @@ async function refreshPlans($: EngineInterface) {
   await update($, plans, () => found.slice(0, MAX_PLANS))
 }
 
+// ---------------------------------------------------------------- explorer
+
+async function getTouched($: EngineInterface): Promise<TouchedFile[]> {
+  return listOf<TouchedFile>(await read($, touched)).filter(x => x && typeof x.path === 'string')
+}
+
+/**
+ * Opens a file or folder with its default program, through PowerShell; the path reaches it in a variable.
+ * A program, script or shortcut is not run: Explorer opens on its folder with it selected.
+ */
+async function openPath($: EngineInterface, path: string, isDir: boolean) {
+  const name = path.replace(/\\/g, '/').split('/').pop() ?? ''
+  const reveal = !isDir && isRunnableFile(name)
+  const command = reveal
+    ? 'Start-Process explorer.exe -ArgumentList ("/select,`"" + $env:ALMODS_PATH + "`"")'
+    : 'Invoke-Item -LiteralPath $env:ALMODS_PATH'
+  const run = await $.process.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', command], {
+    env: { ALMODS_PATH: path.replace(/\//g, '\\') },
+    timeoutMs: 15_000,
+  })
+  if (run.exitCode !== 0) throw new Error(run.stderr.trim() || `uscita ${run.exitCode}`)
+  return reveal
+}
+
+/**
+ * Sends a file or folder under the project to the Recycle Bin, through PowerShell's VisualBasic FileSystem:
+ * nothing is erased for good, and the path reaches it in a variable. The caller has had it confirmed.
+ */
+async function recyclePath($: EngineInterface, root: string, rel: string) {
+  if (!root || !isDeletableRel(rel)) throw new Error('percorso fuori dal progetto')
+  const command = [
+    'Add-Type -AssemblyName Microsoft.VisualBasic',
+    '$p = $env:ALMODS_PATH',
+    "if (Test-Path -LiteralPath $p -PathType Container) { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($p, 'OnlyErrorDialogs', 'SendToRecycleBin', 'ThrowException') }",
+    "elseif (Test-Path -LiteralPath $p -PathType Leaf) { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($p, 'OnlyErrorDialogs', 'SendToRecycleBin', 'ThrowException') }",
+    "else { throw 'non trovato' }",
+  ].join('; ')
+  const run = await $.process.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', command], {
+    env: { ALMODS_PATH: `${root}/${rel}`.replace(/\//g, '\\') },
+    timeoutMs: 120_000,
+  })
+  if (run.exitCode !== 0) throw new Error(run.stderr.trim().split(/\r?\n/)[0] || `uscita ${run.exitCode}`)
+}
+
+/** Recycles the path the explorer asked about, then clears the question; a toast says how it went. */
+async function confirmRecycle($: EngineInterface, root: string, rel: string) {
+  try {
+    await recyclePath($, root, rel)
+    $.ui.toast(`Spostato nel Cestino: ${rel}`)
+  } catch (err) {
+    $.ui.toast(`Non eliminato: ${err instanceof Error ? err.message : String(err)}`)
+  }
+  await update($, view, x => {
+    const v = normalize(DEFAULT_VIEW, x)
+    return { ...v, exploreConfirm: null, exploreOpen: cleanOpen(v.exploreOpen).filter(r => r !== rel && !r.startsWith(`${rel}/`)) }
+  })
+}
+
+/**
+ * What the explorer drew last, for the key and wheel hooks: they have 50 ms to answer, so they read this
+ * rather than the folder again. Null while another page shows.
+ */
+type ExploreDrawn = { root: string; rows: number; entries: TreeEntry[]; sel: number; top: number; confirm: string | null }
+let exploreDrawn: ExploreDrawn | null = null
+
+async function tryOpenPath($: EngineInterface, path: string, isDir: boolean) {
+  try {
+    if (await openPath($, path, isDir)) $.ui.toast('Programma o script: non lo avvio, lo mostro nella sua cartella.')
+  } catch (err) {
+    $.ui.toast(`Non aperto: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
 async function refreshTtl($: EngineInterface) {
   // Each name spelled out: the engine lists the variables a module reads.
   const orNone = (v: string | null | undefined) => v ?? undefined
@@ -582,7 +671,7 @@ export const register: Register = (on, options) => {
     await $.command.register({
       name: 'almods',
       description: 'ALMods, la dashboard live degli agenti: apri, chiudi, azzera o imposta il layout',
-      argumentHint: '[apri|chiudi|azzera|suoni|piani|sessioni|riprendi N|layout auto|compact|wide|mini]',
+      argumentHint: '[apri|chiudi|azzera|suoni|piani|esplora|sessioni|riprendi N|layout auto|compact|wide|mini]',
     })
     await migrate($)
     // A host without usage (headless, an SDK host, a session not yet bound) just starts without it.
@@ -645,6 +734,11 @@ export const register: Register = (on, options) => {
       await update($, view, v => ({ ...normalize(DEFAULT_VIEW, v), page: 'suoni' as const }))
       const opened = await openPane($, cfg)
       return { text: opened.isPlaced ? 'ALMods: impostazioni dei suoni.' : `Il pannello non è ancora visibile: ${opened.reason}` }
+    }
+    if (verb === 'esplora' || verb === 'explore') {
+      await update($, view, v => ({ ...normalize(DEFAULT_VIEW, v), page: 'esplora' as const }))
+      const opened = await openPane($, cfg)
+      return { text: opened.isPlaced ? 'ALMods: esplora il progetto.' : `Il pannello non è ancora visibile: ${opened.reason}` }
     }
     if (verb === 'piani' || verb === 'plans') {
       await refreshPlans($).catch(() => undefined)
@@ -893,6 +987,19 @@ export const register: Register = (on, options) => {
       return ran
     }
     const hasFailed = didRun && ran.isError === true
+    // The explorer lists the files the agent wrote this session, newest first.
+    if (didRun && !hasFailed && EDIT_TOOLS.has(e.tool)) {
+      const fp = (e as unknown as { file_path?: unknown; notebook_path?: unknown }).file_path ?? (e as unknown as { notebook_path?: unknown }).notebook_path
+      if (typeof fp === 'string' && fp) {
+        const at = await $.clock.now()
+        const isNew = e.tool === 'Write'
+        await update($, touched, list => {
+          const old = listOf<TouchedFile>(list)
+          const was = old.find(x => x.path === fp)
+          return [{ path: fp, at, isNew: was ? was.isNew : isNew }, ...old.filter(x => x.path !== fp)].slice(0, MAX_TOUCHED)
+        })
+      }
+    }
     // The plans page follows the agent's task lists as they change.
     if (didRun && !hasFailed && !e.agentId && (e.tool === 'TodoWrite' || e.tool === 'TaskCreate' || e.tool === 'TaskUpdate')) {
       if (e.tool === 'TodoWrite') sessionTodos = todosToItems((e as unknown as { todos?: unknown }).todos)
@@ -1061,6 +1168,70 @@ export const register: Register = (on, options) => {
   // engine says it is that new, read once per load.
   let monoRead: Promise<boolean> | null = null
 
+  // The explorer's keys, while the pane holds the keyboard: arrows and page keys move the selection;
+  // the tree is walked as in a file manager's side tree: → opens a folder or steps into it, ← closes it or
+  // steps to the folder above (at the top level: nothing), Enter opens a file or opens/closes a folder.
+  // Other pages and keys go on.
+  on('ui.key', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
+    // The key must be answered within 50 ms, `$` calls included, or it goes on to the host, whose arrows then
+    // move the focus out of the pane. So the answer comes from what was drawn, at once; the write follows unawaited
+    // (opening a folder redraws after reading it from disk, which can take longer than that).
+    const d = exploreDrawn
+    if (!d || e.ctrl || e.meta) return next(e)
+    const write = (fn: (v: View) => View) => void update($, view, x => fn(normalize(DEFAULT_VIEW, x))).catch(() => {})
+    // A pending removal answers y or Enter; any other key drops it, and n is taken for that.
+    if (d.confirm) {
+      const rel = d.confirm
+      d.confirm = null
+      if (e.key === 'y' || e.key === 's' || e.key === 'return') void confirmRecycle($, d.root, rel)
+      else write(v => ({ ...v, exploreConfirm: null }))
+      return e.key === 'y' || e.key === 's' || e.key === 'return' || e.key === 'n' ? {} : next(e)
+    }
+    const nav = exploreWindow({ sel: d.sel, top: d.top }, d.entries.length, d.rows)
+    // The selection is kept here as well, so a quick run of keys builds on the last one before it is drawn.
+    const select = (to: { sel: number; top: number }) => {
+      d.sel = to.sel
+      d.top = to.top
+      write(v => ({ ...v, exploreSel: to.sel, exploreTop: to.top }))
+    }
+    const moved = exploreMove(nav, e.key, d.entries.length, d.rows)
+    if (moved) {
+      select(moved)
+      return {}
+    }
+    const toggle = (rel: string) => write(v => ({ ...v, exploreOpen: toggleOpen(cleanOpen(v.exploreOpen), rel), exploreSel: nav.sel, exploreTop: nav.top }))
+    // ← and → stay in the tree, even where they have nothing to do: they never go on to the host.
+    const tk = treeKey(d.entries, nav.sel, e.key === 'backspace' ? 'left' : e.key)
+    if (tk) {
+      if (tk.toggle) toggle(tk.toggle)
+      else if (tk.sel !== undefined) select(exploreWindow({ sel: tk.sel, top: nav.top }, d.entries.length, d.rows))
+      return {}
+    }
+    const x = d.entries[nav.sel]
+    if (e.key === 'delete' && x) {
+      d.confirm = x.rel
+      write(v => ({ ...v, exploreConfirm: x.rel }))
+      return {}
+    }
+    if (e.key === 'return' && x) {
+      if (x.kind === 'dir') toggle(x.rel)
+      else void tryOpenPath($, `${d.root}/${x.rel}`, false)
+      return {}
+    }
+    return next(e)
+  })
+
+  // The wheel over the explorer moves its list: the list is drawn as a window, so the pane itself never scrolls.
+  on('ui.scroll', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
+    const d = exploreDrawn
+    if (!d || d.entries.length <= d.rows) return next(e)
+    const v = normalize(DEFAULT_VIEW, await read($, view))
+    if (v.page !== 'esplora') return next(e)
+    const nav = exploreScroll({ sel: v.exploreSel ?? 0, top: v.exploreTop ?? 0 }, e.by, d.entries.length, d.rows)
+    await update($, view, x => ({ ...normalize(DEFAULT_VIEW, x), exploreSel: nav.sel, exploreTop: nav.top }))
+    return {}
+  })
+
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const els = $.ui.resolve(e)
     const { Box, Text, Button, Link } = els
@@ -1086,7 +1257,175 @@ export const register: Register = (on, options) => {
     ])
     // The body's own width, down to the narrowest dock Claude Code seats (24): a wider drawing is cut off at the frame.
     const W = Math.max(24, e.props.bodyColumns)
-    const setPage = (page: 'dash' | 'suoni' | 'piani') => update($, view, x => ({ ...normalize(DEFAULT_VIEW, x), page }))
+    const setPage = (page: 'dash' | 'suoni' | 'piani' | 'esplora') => update($, view, x => ({ ...normalize(DEFAULT_VIEW, x), page }))
+
+    // ---- explorer: the project's folders and files, the session's artifacts on top; a press opens
+    if (v.page === 'esplora') {
+      const root = (await $.session.cwd().catch(() => '')).replace(/[\\/]+$/, '')
+      const abs = (rel: string) => (rel ? `${root}/${rel}` : root)
+      const open = cleanOpen(v.exploreOpen)
+      const [tree, tf] = await Promise.all([
+        root ? walkTree(rel => $.fs.list(abs(rel)), open, MAX_EXPLORE_ENTRIES) : Promise.resolve({ rows: [], total: 0, rootOk: false }),
+        getTouched($),
+      ])
+      const all = tree.rows
+      const inner = W - 4
+      // The right-hand column, the same width on every row: a size's number right-aligned, its unit after it.
+      const SIDE_W = 8
+      const fileRow = (
+        key: string,
+        label: string,
+        side: string | { num: string; unit: string },
+        onPress: () => unknown,
+        color?: string,
+        isSel?: boolean,
+        bar?: string,
+        depth = 0,
+      ) => (
+        <Box key={`${key}-row`} width={inner} overflow="hidden">
+          {bar !== undefined ? (
+            <Box flexShrink={0} width={2}>
+              <Text color={isSel ? C.main : C.faint} bold>
+                {isSel ? '❯' : ' '}
+              </Text>
+            </Box>
+          ) : null}
+          {/* The tree's step in: two columns a level, never more than half the row. */}
+          {depth > 0 ? <Box key={`${key}-in`} flexShrink={0} width={Math.min(depth * 2, Math.floor(inner / 2))} /> : null}
+          <Box flexGrow={1} overflow="hidden">
+            <Button key={key} plain dimColor={bar !== undefined && !isSel} label={shorten(label, Math.max(8, inner - SIDE_W - 6 - depth * 2))} onPress={onPress} />
+          </Box>
+          {typeof side === 'string' ? (
+            <Box flexShrink={0} marginLeft={1} width={SIDE_W} justifyContent="flex-end">
+              <Text color={color ?? C.faint}>{side}</Text>
+            </Box>
+          ) : (
+            <Box flexShrink={0} marginLeft={1} width={SIDE_W}>
+              <Box width={SIDE_W - 3} justifyContent="flex-end">
+                <Text color={color ?? C.faint}>{side.num}</Text>
+              </Box>
+              <Box width={2} marginLeft={1}>
+                <Text color={color ?? C.faint}>{side.unit}</Text>
+              </Box>
+            </Box>
+          )}
+          {bar ? (
+            <Box flexShrink={0} marginLeft={1} width={1}>
+              <Text color={bar === '┃' ? C.main : C.faint}>{bar}</Text>
+            </Box>
+          ) : null}
+        </Box>
+      )
+      const artifacts = [
+        ...pv.map((x, i) => fileRow(`ex-art-${i}`, `↗ ${x.title}`, fmtClock(x.at).slice(0, 5), () => tryOpen($, x.url), C.main)),
+        ...tf.map((x, i) => {
+          const rel = relUnder(root, x.path)
+          return fileRow(`ex-mod-${i}`, `${x.isNew ? '✚' : '✎'} ${rel ?? x.path}`, fmtClock(x.at).slice(0, 5), () => tryOpenPath($, x.path, false))
+        }),
+      ]
+      const crumbs = nameOf(root)
+      // The list takes the rows the rest leaves: header, the artifacts' box, the folder box's border and path.
+      const bodyRows = e.props.scroll?.bodyRows ?? e.viewport?.rows ?? 40
+      const above = 1 + (artifacts.length > 0 ? 1 + 2 + 1 + artifacts.length : 0) + 1 + 2 + 1 + 1 + 1 + 1
+      const listRows = Math.max(3, bodyRows - above)
+      const nav = exploreWindow({ sel: v.exploreSel ?? 0, top: v.exploreTop ?? 0 }, all.length, listRows)
+      const thumb = scrollThumb(nav.top, all.length, listRows)
+      const shown = all.slice(nav.top, nav.top + listRows)
+      exploreDrawn = { root, rows: listRows, entries: all, sel: nav.sel, top: nav.top, confirm: v.exploreConfirm && isDeletableRel(v.exploreConfirm) ? v.exploreConfirm : null }
+      const pick = (i: number, then: () => unknown) => async () => {
+        await update($, view, x => ({ ...normalize(DEFAULT_VIEW, x), exploreSel: i, exploreTop: nav.top }))
+        await then()
+      }
+      // A press on a folder opens or closes it in place; the selection stays on it.
+      const toggle = (rel: string) => update($, view, x => {
+        const w = normalize(DEFAULT_VIEW, x)
+        return { ...w, exploreOpen: toggleOpen(cleanOpen(w.exploreOpen), rel) }
+      })
+      return (
+        <Box flexDirection="column" width={W}>
+          <Box justifyContent="space-between" width={W}>
+            <Text bold wrap="truncate">
+              ESPLORA
+            </Text>
+            <Box flexShrink={0} columnGap={2}>
+              <Button key="ex-folder" plain dimColor label="apri cartella" onPress={() => tryOpenPath($, root, true)} />
+              <Button key="ex-back" plain label="← pannello" onPress={() => setPage('dash')} />
+            </Box>
+          </Box>
+          {artifacts.length > 0 ? (
+            <Box key="ex-artifacts" flexDirection="column" borderStyle="round" borderColor={C.main} paddingX={1} marginTop={1} width={W}>
+              <Text color={C.main} bold>
+                artefatti e file di questa sessione
+              </Text>
+              {artifacts}
+            </Box>
+          ) : null}
+          <Box key="ex-files" flexDirection="column" borderStyle="round" borderColor={C.faint} paddingX={1} marginTop={1} width={W}>
+            <Text color={C.dim} wrap="truncate-start">
+              {crumbs}
+            </Text>
+            {!root ? <Text color={C.faint}>cartella del progetto non disponibile</Text> : null}
+            {root && !tree.rootOk ? <Text color={C.warn}>cartella non leggibile</Text> : null}
+            {root && tree.rootOk && all.length === 0 ? <Text color={C.faint}>cartella vuota</Text> : null}
+            {shown.map((x, j) => {
+              const i = nav.top + j
+              const bar = thumb ? (j >= thumb.start && j < thumb.start + thumb.size ? '┃' : '│') : ''
+              const isSel = i === nav.sel
+              return x.kind === 'dir'
+                ? fileRow(`ex-e-${i}`, `${x.open ? '▾' : '▸'} ${x.name}/`, { num: '', unit: '' }, pick(i, () => toggle(x.rel)), C.text, isSel, bar, x.depth)
+                : fileRow(`ex-e-${i}`, `· ${x.name}`, sizeParts(x.size), pick(i, () => tryOpenPath($, abs(x.rel), false)), undefined, isSel, bar, x.depth)
+            })}
+            {/* The status row stands apart from the list, under a rule. */}
+            {all.length > 0 ? (
+              <Text key="ex-rule" color={C.faint}>
+                {'─'.repeat(inner)}
+              </Text>
+            ) : null}
+            {(() => {
+              // The removal asks first; what it removes goes to the Recycle Bin.
+              const ask = v.exploreConfirm && isDeletableRel(v.exploreConfirm) ? v.exploreConfirm : null
+              const sel = all[nav.sel]
+              if (ask) {
+                const name = ask.split('/').pop() ?? ask
+                const isDir = all.some(x => x.kind === 'dir' && x.rel === ask)
+                return (
+                  <Box key="ex-confirm" width={inner} columnGap={2}>
+                    <Text color={C.warn} bold wrap="truncate">
+                      {`Cestinare ${isDir ? 'la cartella' : ''} ${shorten(name, Math.max(6, inner - 40))}${isDir ? ' e tutto il contenuto' : ''}?`.replace('  ', ' ')}
+                    </Text>
+                    <Box flexShrink={0} columnGap={2}>
+                      <Button key="ex-del-yes" plain label="sì, cestina" onPress={() => confirmRecycle($, root, ask)} />
+                      <Button key="ex-del-no" plain dimColor label="annulla" onPress={() => update($, view, x => ({ ...normalize(DEFAULT_VIEW, x), exploreConfirm: null }))} />
+                    </Box>
+                  </Box>
+                )
+              }
+              return (
+                <Box key="ex-actions" width={inner} justifyContent="space-between" columnGap={1}>
+                  <Text color={C.faint} wrap="truncate">
+                    {all.length > 0
+                      ? `${nav.sel + 1}/${all.length}${tree.total > all.length ? ` (+${tree.total - all.length})` : ''} · ↑↓ scegli · →← apri/chiudi · ⏎ apri · Canc elimina`
+                      : ''}
+                  </Text>
+                  {sel ? (
+                    <Box flexShrink={0}>
+                      <Button
+                        key="ex-del"
+                        plain
+                        dimColor
+                        label="elimina"
+                        onPress={() => update($, view, x => ({ ...normalize(DEFAULT_VIEW, x), exploreConfirm: sel.rel, exploreSel: nav.sel, exploreTop: nav.top }))}
+                      />
+                    </Box>
+                  ) : null}
+                </Box>
+              )
+            })()}
+          </Box>
+        </Box>
+      )
+    }
+    exploreDrawn = null
 
     // ---- plans page: the project's development plans, each with its completion; a press opens one
     if (v.page === 'piani') {
@@ -1477,11 +1816,15 @@ export const register: Register = (on, options) => {
               {r.map(cellBox)}
             </Box>
           ))}
-          <Box key="main-last" width={inner} justifyContent="space-between" columnGap={1}>
-            <Text dimColor wrap="truncate">
-              {m.speed ? `ultima req  ${fmtSpeed(m.speed)}` : ''}
-            </Text>
-            <Box flexShrink={0} columnGap={2}>
+          {/* Below 30 cells the three page buttons take the whole row, a cell apart. */}
+          <Box key="main-last" width={inner} justifyContent={inner >= 30 ? 'space-between' : 'flex-end'} columnGap={1}>
+            {inner >= 30 ? (
+              <Text dimColor wrap="truncate">
+                {m.speed ? `ultima req  ${fmtSpeed(m.speed)}` : ''}
+              </Text>
+            ) : null}
+            <Box flexShrink={0} columnGap={inner >= 30 ? 2 : 1}>
+              <Button key="open-explore-btn" plain dimColor label="esplora" onPress={() => setPage('esplora')} />
               <Button
                 key="open-plans-btn"
                 plain

@@ -116,10 +116,13 @@ export type Receipt = {
 
 export type Layout = 'auto' | 'compact' | 'wide' | 'mini'
 
-export type View = { expanded: string | null; gateOpen: Bucket | null; layout: Layout | null; page?: Page; planOpen?: string | null }
+export type View = { expanded: string | null; gateOpen: Bucket | null; layout: Layout | null; page?: Page; planOpen?: string | null; exploreOpen?: string[]; exploreSel?: number; exploreTop?: number; exploreConfirm?: string | null }
 
 /** What the pane shows: the dashboard, or the sounds setup page. */
-export type Page = 'dash' | 'suoni' | 'piani'
+export type Page = 'dash' | 'suoni' | 'piani' | 'esplora'
+
+/** A file the agent created or changed in this session: its full path and when. */
+export type TouchedFile = { path: string; at: number; isNew: boolean }
 
 /** One step of a plan: its text and how far it got. */
 export type PlanItem = { text: string; status: 'done' | 'doing' | 'todo' }
@@ -169,6 +172,7 @@ declare module 'claude-code' {
       previews: Preview[]
       previewAuto: boolean
       plans: PlanInfo[]
+      touched: TouchedFile[]
     }
   }
 }

@@ -231,6 +231,30 @@ In un file di piano i passi si leggono, nell'ordine:
 Senza nessuno di questi compare `nessun passo`. La riga grigia è la riga `Stato:` del file, se c'è. `aggiorna` rilegge tutto. Nel terminale
 l'elenco scorre con la rotella o le frecce.
 
+## Esplora
+
+Il pulsante `esplora` nell'ultima riga del box principale (o `/almods esplora`) apre il progetto come in un
+esploratore di file.
+
+- **In cima**, gli artefatti pubblicati in questa sessione (`↗`, si aprono nel browser) e i file che l'agente
+  ha creato (`✚`) o modificato (`✎`), il più recente per primo.
+- **Sotto**, la cartella del progetto **ad albero**: un click su `▸ cartella/` la apre sul posto (`▾`), con il
+  contenuto rientrato sotto; un altro click la chiude. `· file` lo apre con il programma predefinito di
+  Windows. `apri cartella` apre la cartella del progetto in Esplora risorse.
+- Programmi, script e collegamenti (`.exe`, `.bat`, `.cmd`, `.ps1`, `.vbs`, `.msi`, `.lnk`…) **non vengono
+  mai avviati**: un click apre Esplora risorse con il file selezionato.
+- La navigazione resta dentro la cartella del progetto.
+- **Scorrimento**: l'elenco occupa lo spazio libero del pannello; quando è più lungo, a destra compare una
+  barra di scorrimento (`┃` è la parte visibile) e sotto la posizione (`12/120`). Si scorre con la rotellina.
+- **Tastiera** (con il pannello attivo, `ctrl+x tab` o un click): `↑` `↓` scelgono la riga (`❯`), `PagSu`
+  `PagGiù` `Home` `Fine` saltano, `Invio` apre il file o apre/chiude la cartella, `→` apre la cartella
+  (se è già aperta, scende sulla prima voce), `←` o `Backspace` chiude la cartella o risale a quella che la
+  contiene (al primo livello non fa nulla), `Canc` chiede di eliminare.
+- **Eliminare**: `elimina` (o `Canc`) chiede conferma per la riga scelta, una cartella con tutto il
+  contenuto. `sì, cestina` (o `s`, `y`, `Invio`) la sposta nel **Cestino di Windows**, da dove si può
+  ripristinare; `annulla` (o `n`, o qualsiasi altro tasto) lascia tutto com'è. Non si può eliminare la
+  cartella del progetto né uscire da essa.
+
 ## Suoni
 
 Pagina di impostazione dei suoni: si apre con il pulsante `suoni` nell'ultima riga del box principale o con
@@ -269,6 +293,7 @@ l'ultimo turno. `/almods layout compact` mostra il pannello completo.
 | `/almods apri` · `chiudi` | apre · chiude |
 | `/almods azzera` | svuota agenti, permessi, consulti, registro e turno (costi, limiti e compattazioni restano) |
 | `/almods piani` | apre la pagina dei piani del progetto |
+| `/almods esplora` | apre l'esploratore del progetto e dei file della sessione |
 | `/almods suoni` | apre la pagina dei suoni |
 | `/almods sessioni` | elenca le sessioni salvate del progetto |
 | `/almods riprendi N` | riprende la sessione N dell'elenco |

@@ -1187,3 +1187,178 @@ export function planNamesIn(text: string): string[] {
   for (const m of text.matchAll(/plans(?:\\\\|\\|\/)+([\w.-]{1,120}\.md)/g)) if (m[1]) out.add(m[1])
   return [...out]
 }
+
+// ---------------------------------------------------------------- explorer
+
+export const MAX_EXPLORE_ENTRIES = 2000
+export const MAX_TOUCHED = 20
+
+/** A file the explorer never opens by itself: a program, a script or a shortcut. It shows it in the folder. */
+export const isRunnableFile = (name: string) =>
+  /\.(exe|com|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|msi|msp|scr|pif|lnk|url|reg|hta|jar|cpl|appx|msix|application|gadget|sh)$/i.test(name)
+
+/** A path under the project, as `a/b/c`: no leading or trailing slash, no `.` or `..` step. Null when it leaves the root. */
+export function cleanRel(rel: string): string | null {
+  const parts: string[] = []
+  for (const p of rel.replace(/\\/g, '/').split('/')) {
+    if (p === '' || p === '.') continue
+    if (p === '..' || /[\0-\x1f<>:"|?*]/.test(p)) return null
+    parts.push(p)
+  }
+  return parts.join('/')
+}
+
+/** The folder above `rel`, '' at the root. */
+export const parentRel = (rel: string) => rel.split('/').slice(0, -1).join('/')
+
+/** Folders first, then files, each by name as a person sorts them. */
+export function sortEntries<T extends { name: string; kind: string }>(entries: readonly T[]): T[] {
+  return [...entries]
+    .filter(e => e.kind === 'dir' || e.kind === 'file')
+    .sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name, 'it', { numeric: true, sensitivity: 'base' }) : a.kind === 'dir' ? -1 : 1))
+}
+
+/** A row of the explorer's tree: an entry under the project, indented by its depth. */
+export type TreeEntry = { rel: string; name: string; kind: string; size: number; depth: number; open: boolean }
+
+/** The open folders as stored: clean paths under the project, each once, at most 200. */
+export function cleanOpen(v: unknown): string[] {
+  if (!Array.isArray(v)) return []
+  const out = new Set<string>()
+  for (const x of v) {
+    const rel = typeof x === 'string' ? cleanRel(x) : null
+    if (rel) out.add(rel)
+  }
+  return [...out].slice(0, 200)
+}
+
+/**
+ * The project as a tree of rows: each open folder's entries right under it, one step deeper.
+ * The open folders are listed together; one whose parent is closed is not listed. `rootOk` is false
+ * when the root itself could not be read; `total` counts the rows before the cut at `max`.
+ */
+export async function walkTree<T extends { name: string; kind: string; size: number }>(
+  list: (rel: string) => Promise<readonly T[] | null>,
+  open: readonly string[],
+  max: number,
+): Promise<{ rows: TreeEntry[]; total: number; rootOk: boolean }> {
+  const isOpen = new Set(open)
+  const shown = (rel: string) => {
+    for (let p = parentRel(rel); p; p = parentRel(p)) if (!isOpen.has(p)) return false
+    return true
+  }
+  const dirs = ['', ...open.filter(shown)]
+  const lists = new Map<string, T[] | null>()
+  await Promise.all(dirs.map(async rel => lists.set(rel, await list(rel).then(r => (r ? sortEntries(r) : null)).catch(() => null))))
+  const rows: TreeEntry[] = []
+  let total = 0
+  const walk = (rel: string, depth: number) => {
+    for (const x of lists.get(rel) ?? []) {
+      const child = rel ? `${rel}/${x.name}` : x.name
+      const opened = x.kind === 'dir' && isOpen.has(child)
+      total++
+      if (rows.length < max) rows.push({ rel: child, name: x.name, kind: x.kind, size: x.size, depth, open: opened })
+      if (opened) walk(child, depth + 1)
+    }
+  }
+  walk('', 0)
+  return { rows, total, rootOk: lists.get('') !== null }
+}
+
+/** A folder opened if closed, closed if open; closing it closes the folders under it too. */
+export function toggleOpen(open: readonly string[], rel: string): string[] {
+  return open.includes(rel) ? open.filter(r => r !== rel && !r.startsWith(`${rel}/`)) : [...open, rel]
+}
+
+/**
+ * ← and → on the tree: → opens a closed folder, or steps into an open one; ← closes an open folder,
+ * or steps to the folder above. At the top level ← does nothing. Null for any other key.
+ */
+export function treeKey(rows: readonly TreeEntry[], sel: number, key: string): { sel?: number; toggle?: string } | null {
+  if (key !== 'left' && key !== 'right') return null
+  const x = rows[sel]
+  if (!x) return {}
+  if (key === 'right') {
+    if (x.kind !== 'dir') return {}
+    if (!x.open) return { toggle: x.rel }
+    return (rows[sel + 1]?.depth ?? -1) > x.depth ? { sel: sel + 1 } : {}
+  }
+  if (x.kind === 'dir' && x.open) return { toggle: x.rel }
+  if (x.depth === 0) return {}
+  const up = parentRel(x.rel)
+  const i = rows.findIndex(r => r.rel === up)
+  return i >= 0 ? { sel: i } : {}
+}
+
+/** A size as people read it: 512 B, 12 KB, 3,4 MB. */
+export function sizeParts(bytes: number): { num: string; unit: string } {
+  if (bytes < 1024) return { num: String(bytes), unit: 'B' }
+  if (bytes < 1024 * 1024) return { num: String(Math.round(bytes / 1024)), unit: 'KB' }
+  if (bytes < 1024 * 1024 * 1024) return { num: (bytes / (1024 * 1024)).toFixed(1).replace('.', ','), unit: 'MB' }
+  return { num: (bytes / (1024 * 1024 * 1024)).toFixed(1).replace('.', ','), unit: 'GB' }
+}
+
+export function fmtSize(bytes: number): string {
+  const p = sizeParts(bytes)
+  return `${p.num} ${p.unit}`
+}
+
+/** The path of a file under `root`, relative to it; null when it is not under it. */
+export function relUnder(root: string, path: string): string | null {
+  const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '')
+  const r = norm(root).toLowerCase()
+  const p = norm(path)
+  if (!p.toLowerCase().startsWith(`${r}/`)) return null
+  return cleanRel(p.slice(r.length + 1))
+}
+
+/** Where the explorer's list stands: the selected row and the first row shown. */
+export type ExploreNav = { sel: number; top: number }
+
+/** The selection kept inside the list, and the window moved the least that shows it. */
+export function exploreWindow(nav: ExploreNav, n: number, rows: number): ExploreNav {
+  if (n <= 0) return { sel: 0, top: 0 }
+  const sel = Math.max(0, Math.min(n - 1, Math.trunc(nav.sel)))
+  const r = Math.max(1, rows)
+  let top = Math.max(0, Math.min(Math.max(0, n - r), Math.trunc(nav.top)))
+  if (sel < top) top = sel
+  if (sel >= top + r) top = sel - r + 1
+  return { sel, top }
+}
+
+/** A move key on the list (up, down, pageup, pagedown, home, end); null for any other key. */
+export function exploreMove(nav: ExploreNav, key: string, n: number, rows: number): ExploreNav | null {
+  const page = Math.max(1, rows - 1)
+  const to: Record<string, number> = {
+    up: nav.sel - 1,
+    down: nav.sel + 1,
+    pageup: nav.sel - page,
+    pagedown: nav.sel + page,
+    home: 0,
+    end: n - 1,
+  }
+  if (!(key in to)) return null
+  return exploreWindow({ sel: to[key] ?? nav.sel, top: nav.top }, n, rows)
+}
+
+/** The list's window moved by `by` rows (the wheel), the selection kept in view. */
+export function exploreScroll(nav: ExploreNav, by: number, n: number, rows: number): ExploreNav {
+  const r = Math.max(1, rows)
+  const top = Math.max(0, Math.min(Math.max(0, n - r), nav.top + by))
+  const sel = Math.max(top, Math.min(top + r - 1, nav.sel))
+  return exploreWindow({ sel, top }, n, r)
+}
+
+/** The scrollbar's thumb on a track of `rows` cells: its first cell and its length; null when all fits. */
+export function scrollThumb(top: number, n: number, rows: number): { start: number; size: number } | null {
+  if (n <= rows || rows <= 0) return null
+  const size = Math.max(1, Math.round((rows * rows) / n))
+  const start = Math.round((top * (rows - size)) / (n - rows))
+  return { start: Math.max(0, Math.min(rows - size, start)), size }
+}
+
+/** A path the explorer may send to the Recycle Bin: under the project and not the project itself. */
+export const isDeletableRel = (rel: string) => {
+  const c = cleanRel(rel)
+  return c !== null && c !== '' && c === rel.replace(/\\/g, '/').replace(/\/+$/, '')
+}

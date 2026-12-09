@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.4
+- Pagina **esplora** (pulsante `esplora` accanto a `piani`, o `/almods esplora`): naviga le cartelle del progetto e apre i file con il programma predefinito; in cima gli artefatti e i file creati o modificati nella sessione. Programmi e script non vengono avviati: si mostrano in Esplora risorse.
+- Ultima riga del box principale: nei pannelli stretti restano solo i pulsanti.
+- Esplora: elenco con barra di scorrimento e rotellina, navigazione da tastiera (frecce, pagine, Invio, ←, Canc), eliminazione di file e cartelle con conferma, nel Cestino di Windows.
+- Esplora: le cartelle si aprono **ad albero**, sul posto (`▸`/`▾`, contenuto rientrato); `→` apre, `←` chiude o risale alla cartella che contiene (al primo livello si ferma).
+
 ## 0.2.3
 - Contatore delle compattazioni con l'icona della pressa (`🗜️ N`), spostato nella riga dello sforzo, prima del costo, con un tooltip al passaggio del mouse.
 - Piani: letti anche le tabelle `Stato`, le sezioni `Da fare`/`Fatti`, le fasi con lo stato nella riga `Stato:`, i piani chiusi e i file TODO; ricerca in tutto il progetto.

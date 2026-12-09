@@ -47,6 +47,7 @@ Nell'app desktop: `+` accanto alla casella del prompt, poi Plugins, Add marketpl
 | `/almods` | apre/chiude il pannello |
 | `/almods apri` · `chiudi` · `azzera` | apre · chiude · azzera |
 | `/almods piani` | piani di sviluppo del progetto con il loro completamento |
+| `/almods esplora` | cartelle e file del progetto, artefatti e file creati nella sessione |
 | `/almods suoni` | pagina dei suoni (fine attività, serve una risposta) |
 | `/almods sessioni` | elenca le sessioni salvate del progetto |
 | `/almods riprendi N` | riprende la sessione N |
