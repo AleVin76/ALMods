@@ -116,10 +116,23 @@ export type Receipt = {
 
 export type Layout = 'auto' | 'compact' | 'wide' | 'mini'
 
-export type View = { expanded: string | null; gateOpen: Bucket | null; layout: Layout | null; page?: Page }
+export type View = { expanded: string | null; gateOpen: Bucket | null; layout: Layout | null; page?: Page; planOpen?: string | null }
 
 /** What the pane shows: the dashboard, or the sounds setup page. */
-export type Page = 'dash' | 'suoni'
+export type Page = 'dash' | 'suoni' | 'piani'
+
+/** One step of a plan: its text and how far it got. */
+export type PlanItem = { text: string; status: 'done' | 'doing' | 'todo' }
+
+/** A development plan of this project: an agent's task list, or a plan-mode file. */
+export type PlanInfo = {
+  id: string
+  kind: 'attivita' | 'piano'
+  title: string
+  summary: string
+  items: PlanItem[]
+  mtimeMs: number
+}
 
 /** One sound cue: whether it plays, and which file of the system's sounds folder. */
 export type SoundCue = { on: boolean; file: string }
@@ -155,6 +168,7 @@ declare module 'claude-code' {
       soundFiles: string[]
       previews: Preview[]
       previewAuto: boolean
+      plans: PlanInfo[]
     }
   }
 }

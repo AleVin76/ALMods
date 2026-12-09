@@ -14,6 +14,7 @@ import type {
   Moment,
   Receipt,
   Roster,
+  PlanItem,
   Preview,
   SoundPrefs,
   Tally,
@@ -337,9 +338,16 @@ export const afterResponse = (u: Usage): Usage => (u.hasFill ? u : { ...u, hasFi
 export const afterCompactHooked = (u: Usage): Usage =>
   u.isCompactHooked ? u : { ...u, isCompactHooked: true, ...(u.isCompactEstimate ? { compactions: 0, lastCompactAt: null, isCompactEstimate: false } : {}) }
 
-/** The compaction count as the pane marks it: `⟲2`, or `⟲~2` when estimated; empty before the first. */
+/** The compaction icon: a clamp (U+1F5DC, Unicode's COMPRESSION), in its emoji form like the counters' icons. */
+export const COMPACT_ICON = '\u{1F5DC}\uFE0F'
+
+/** The compaction count as the pane marks it: `🗜️ 2`, or `🗜️ ~2` when estimated; empty before the first. */
 export const compactMark = (u: Pick<Usage, 'compactions' | 'isCompactEstimate'>) =>
-  u.compactions > 0 ? `⟲${u.isCompactEstimate ? '~' : ''}${u.compactions}` : ''
+  u.compactions > 0 ? `${COMPACT_ICON} ${u.isCompactEstimate ? '~' : ''}${u.compactions}` : ''
+
+/** What the compaction count means, for its tooltip. */
+export const compactHint = (u: Pick<Usage, 'compactions' | 'isCompactEstimate'>) =>
+  `${plural(u.compactions, 'compattazione', 'compattazioni')} del contesto${u.isCompactEstimate ? ' (numero stimato)' : ''}`
 
 /** A gauge of `width` cells: ▰ filled, ▱ empty. */
 export const gauge = (pct: number, width: number) => {
@@ -803,7 +811,14 @@ export const fitLegend = <T extends { label: string }>(items: T[], width: number
 const isWide = (cp: number) => cp >= 0x1f300 || cp === 0x231a || cp === 0x231b || (cp >= 0x23e9 && cp <= 0x23f3)
 
 /** The cells a string takes in a terminal: one per character, two for an emoji such as 🧠. */
-export const cellWidth = (s: string) => [...s].reduce((n, ch) => n + (isWide(ch.codePointAt(0) ?? 0) ? 2 : 1), 0)
+/** Code points a terminal draws in no cell: the variation selectors and the zero-width joiner. */
+const isZeroWidth = (cp: number) => cp === 0xfe0e || cp === 0xfe0f || cp === 0x200d
+
+export const cellWidth = (s: string) =>
+  [...s].reduce((n, ch) => {
+    const cp = ch.codePointAt(0) ?? 0
+    return n + (isZeroWidth(cp) ? 0 : isWide(cp) ? 2 : 1)
+  }, 0)
 
 /**
  * How many pieces of a line fit in `room` cells, in order from the start: each piece is `lead` extra cells
@@ -945,3 +960,230 @@ export const asksPreview = (prompt: string) =>
 /** What the model is told when a prompt asks for a preview. */
 export const PREVIEW_HINT =
   "ALMods: l'utente chiede un'anteprima. Producila come artefatto pubblicato con il server claude-artifacts (publish_version o publish_files) e riporta il link: ALMods lo mostra nel pannello con i pulsanti per aprirlo nel browser."
+
+// ---------------------------------------------------------------- plans
+
+export const MAX_PLANS = 60
+export const MAX_PLAN_ITEMS = 60
+
+/** One task of a task list, read leniently from its JSON file; null when it is not one. */
+export function parseTaskFile(text: string): { id: string; item: PlanItem; description: string } | null {
+  let o: unknown
+  try {
+    o = JSON.parse(text)
+  } catch {
+    return null
+  }
+  if (!isObject(o) || typeof o.subject !== 'string') return null
+  const status = o.status === 'completed' ? 'done' : o.status === 'in_progress' ? 'doing' : 'todo'
+  return {
+    id: String(o.id ?? ''),
+    item: { text: stripControl(o.subject).slice(0, 200), status },
+    description: typeof o.description === 'string' ? stripControl(o.description) : '',
+  }
+}
+
+/** A TodoWrite list as plan items. */
+export function todosToItems(todos: unknown): PlanItem[] {
+  return listOf<Record<string, unknown>>(todos)
+    .filter(t => isObject(t) && typeof t.content === 'string')
+    .slice(0, MAX_PLAN_ITEMS)
+    .map(t => ({
+      text: stripControl(String(t.content)).slice(0, 200),
+      status: t.status === 'completed' ? 'done' : t.status === 'in_progress' ? 'doing' : 'todo',
+    }))
+}
+
+/** A plan-mode file: its title (first heading), a summary (first prose line) and its checkboxes as items. */
+/** How far a step got, from a word of its state: `fatto`, `✅`, `in corso`, `da fare`… */
+export function stepStatus(word: string): PlanItem['status'] {
+  const w = word.toLowerCase()
+  if (/✅|✓|☑|\bfatt[oaie]\b|\bcomplet|\brealizzat|\bimplementat|\bchius[oaie]\b|\bdone\b|\bclosed\b|\bconclus/.test(w)) return 'done'
+  if (/◐|⏳|🔄|in corso|in lavorazione|\bparzial|\bavviat|in realizzazione|in esecuzione|in progress|\bwip\b/.test(w)) return 'doing'
+  return 'todo'
+}
+
+/** A section heading that names a state: `Da fare`, `Fatti`, `In corso`, `Completati`, `To do`, `Done`… */
+const STATE_SECTION =
+  /^(da fare|ancora da fare|aperti|aperte|fatt[oaie]|completat[oaie]|conclus[oaie]|chius[oaie]|realizzat[oaie]|in corso|in lavorazione|sospes[oaie]|todo|to do|done|doing|in progress|backlog|open|closed)\b/i
+
+/**
+ * A plan written as markdown: its title (first heading), a summary (a `Stato:` line, else the first prose
+ * line) and its steps, read from whichever form it uses: checkboxes (`- [x]`), else the rows of a table
+ * with a `Stato`/`Status` column, else its `Fase`/`Passo` headings or those marked ✅, else the items
+ * listed under state sections (`## Da fare`, `## Fatti`).
+ */
+export function planFromMarkdown(text: string): { title: string; summary: string; items: PlanItem[] } {
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/)
+  const heading = lines.find(l => /^#{1,3}\s+\S/.test(l))
+  const title = heading ? heading.replace(/^#{1,3}\s+/, '').trim() : ''
+  const prose = lines.map(l => l.trim()).filter(l => l.length > 0 && !l.startsWith('#') && !/^[-*+]\s|^\d+[.)]\s|^```|^\||^>/.test(l))
+  const state = prose.find(l => /^\**(stato|status)\b/i.test(l))
+  const summary = (state ?? prose[0] ?? '').replace(/\*\*/g, '')
+  const cut = (t: string) => stripControl(t.replace(/\*\*|`/g, '').trim()).slice(0, 200)
+
+  const boxes: PlanItem[] = []
+  for (const l of lines) {
+    const m = /^\s*(?:[-*+]|\d+[.)])\s+\[([ xX~-])\]\s+(.*)$/.exec(l)
+    if (!m || boxes.length >= MAX_PLAN_ITEMS) continue
+    const mark = m[1] ?? ' '
+    boxes.push({ text: cut(m[2] ?? ''), status: mark === 'x' || mark === 'X' ? 'done' : mark === ' ' ? 'todo' : 'doing' })
+  }
+
+  const rows: PlanItem[] = []
+  let col = -1
+  for (const l of lines) {
+    if (!/^\s*\|/.test(l)) {
+      col = -1
+      continue
+    }
+    const cells = l.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim())
+    if (cells.every(c => /^:?-{2,}:?$/.test(c))) continue
+    const at = cells.findIndex(c => /^\**(stato|status|esito)\**$/i.test(c))
+    if (at >= 0) {
+      col = at
+      continue
+    }
+    if (col < 0 || rows.length >= MAX_PLAN_ITEMS) continue
+    const name = cells.filter((_, i) => i !== col).slice(0, 2).join(' · ')
+    rows.push({ text: cut(name), status: stepStatus(cells[col] ?? '') })
+  }
+
+  const heads: PlanItem[] = []
+  for (const l of lines) {
+    const m = /^#{2,4}\s+(.*)$/.exec(l)
+    if (!m || heads.length >= MAX_PLAN_ITEMS) continue
+    const h = m[1] ?? ''
+    if (!/^(fase|passo|step|phase|f\d)\b|✅|⏳/i.test(h)) continue
+    heads.push({ text: cut(h.replace(/✅|⏳/g, '')), status: stepStatus(h) })
+  }
+
+  // Lists filed under state sections (`## Da fare`, `## Fatti`, `## In corso`): each top-level item is a
+  // step in its section's state; sub-headings in between (`### Magazzino`) keep the state.
+  const listed: PlanItem[] = []
+  let section: PlanItem['status'] | null = null
+  for (const l of lines) {
+    const h = /^#{2,4}\s+(.*)$/.exec(l)
+    if (h) {
+      const name = (h[1] ?? '').replace(/[*_`✅⏳]/g, '').trim()
+      if (STATE_SECTION.test(name)) section = stepStatus(name)
+      else if (/^#{2}\s/.test(l)) section = null
+      continue
+    }
+    const m = /^[-*+]\s+(.*)$/.exec(l)
+    if (!m || section === null || listed.length >= MAX_PLAN_ITEMS) continue
+    const body = m[1] ?? ''
+    const bold = /^\*\*(.+?)\*\*/.exec(body)
+    listed.push({ text: cut(bold?.[1] ?? body), status: section })
+  }
+
+  const items = [boxes, rows, heads, listed, phaseItems(lines, cut), todoItems(lines, cut, title)].find(x => x.length > 0) ?? []
+  return { title: stripControl(title).slice(0, 120), summary: stripControl(summary).slice(0, 300), items }
+}
+
+/** A folder name that holds plans: `PIANI`, `plans`, `planning`, `roadmap`. */
+export const isPlanDir = (name: string) => /^(piani|plans?|planning|roadmap)$/i.test(name)
+
+/** A file named like a plan: PIANO_X.md, piano-x.md, plan.md, implementation-plan.md, ROADMAP.md, TODO.md. */
+export const isPlanFileName = (name: string) => /(^|[^a-z])(pian[oi]|plans?|planning|roadmap|todo)([^a-z]|$)/i.test(name.replace(/\.md$/i, ''))
+
+/** Folders the plan walk never enters: hidden ones, and build, package and tool output. */
+export const isSkippedDir = (name: string) =>
+  name.startsWith('.') || /^(node_modules|bin|obj|dist|build|out|target|packages|vendor|venv|env|__pycache__|coverage|graphify-out|testresults)$/i.test(name)
+
+export const MAX_SCAN_DIRS = 800
+export const MAX_PLAN_FILES = 80
+
+/** Phase numbers a sentence says are done: `F0-F5 implementate`, `realizzato F1–F8`, `fasi 1-4 implementate`. */
+export function donePhases(text: string): Set<number> {
+  const done = new Set<number>()
+  const add = (a: string, b: string | undefined) => {
+    const from = Number(a)
+    const to = b === undefined ? from : Number(b)
+    for (let n = from; n <= to && n - from < 40; n += 1) done.add(n)
+  }
+  const range = String.raw`(?:F|fas[ei]\s+|passi?\s+)(\d+)(?:\s*[-–]\s*F?(\d+))?`
+  const word = String.raw`(?:implementat|realizzat|fatt|complet|conclus|chius)\w*`
+  for (const m of text.matchAll(new RegExp(`${range}[^.;\\n]{0,30}?\\b${word}`, 'gi'))) add(m[1] ?? '0', m[2])
+  for (const m of text.matchAll(new RegExp(`\\b${word}\\W{1,4}${range}`, 'gi'))) add(m[1] ?? '0', m[2])
+  return done
+}
+
+/**
+ * The steps of a `## Fasi` section written as a table or a numbered list, with no state of their own:
+ * a phase is done when its row says ✅, when the plan's `Stato:` line names it as done, or when the plan
+ * says it is closed (`Piano chiuso`).
+ */
+function phaseItems(lines: readonly string[], cut: (t: string) => string): PlanItem[] {
+  const head = lines.slice(0, 12).join('\n')
+  const isClosed = /piano\s+chiuso|\bplan\s+closed\b/i.test(head)
+  const stateText = lines.filter(l => /^\W*(stato|status)\b/i.test(l.trim())).join('\n')
+  const done = donePhases(stateText)
+  const items: PlanItem[] = []
+  let inPhases = false
+  let n = 0
+  for (const l of lines) {
+    const h = /^(#{2,3})\s+(.*)$/.exec(l)
+    if (h) {
+      inPhases = /^(\d+[.)]\s*)?(fasi|fasi di realizzazione|phases|passi|steps|milestones?)\b/i.test((h[2] ?? '').trim())
+      continue
+    }
+    if (!inPhases || items.length >= MAX_PLAN_ITEMS) continue
+    let text = ''
+    let num: number | null = null
+    if (/^\s*\|/.test(l)) {
+      const cells = l.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim())
+      if (cells.every(c => /^:?-{2,}:?$/.test(c)) || /^(fase|passo|#|step|phase)$/i.test(cells[0] ?? '')) continue
+      text = cells.slice(0, 2).join(' · ')
+      const m = /^F?(\d+)\b/i.exec(cells[0] ?? '')
+      num = m ? Number(m[1]) : null
+    } else {
+      const m = /^(\d+)[.)]\s+(.*)$/.exec(l)
+      if (!m) continue
+      num = Number(m[1])
+      text = m[2] ?? ''
+    }
+    const status: PlanItem['status'] = isClosed || /✅/.test(text) || (num !== null && done.has(num)) ? 'done' : stepStatus(text) === 'doing' ? 'doing' : 'todo'
+    items.push({ text: cut(text.replace(/✅/g, '')), status })
+    n += 1
+  }
+  return n > 0 ? items : []
+}
+
+/**
+ * A TODO file: every top-level item of its sections is an open task, but those that say they are already
+ * done (`Corretto il 29/11`, `Fatto`, `Risolto`).
+ */
+function todoItems(lines: readonly string[], cut: (t: string) => string, title: string): PlanItem[] {
+  if (!/\btodo\b|attivit[àa] aperte|da fare/i.test(title)) return []
+  const items: PlanItem[] = []
+  let inSection = false
+  for (const l of lines) {
+    if (/^#{2,4}\s/.test(l)) {
+      inSection = true
+      continue
+    }
+    const m = /^[-*+]\s+(.*)$/.exec(l)
+    if (!m || !inSection || items.length >= MAX_PLAN_ITEMS) continue
+    const body = m[1] ?? ''
+    const bold = /^\*\*(.+?)\*\*/.exec(body)
+    const text = bold?.[1] ?? body.split(/[:(]/)[0] ?? body
+    const status: PlanItem['status'] = /^\W*(corrett|fatt[oaie]\b|risolt|chius[oaie]\b|completat)/i.test(body) ? 'done' : 'todo'
+    items.push({ text: cut(text).slice(0, 120), status })
+  }
+  return items
+}
+
+/** Done of total, and the percentage; null percentage when there is nothing to count. */
+export function planProgress(items: readonly PlanItem[]): { done: number; total: number; pct: number | null } {
+  const total = items.length
+  const done = items.filter(i => i.status === 'done').length
+  return { done, total, pct: total > 0 ? Math.round((done / total) * 100) : null }
+}
+
+/** Plan-file names a transcript names: `.../plans/<name>.md`, any separator. */
+export function planNamesIn(text: string): string[] {
+  const out = new Set<string>()
+  for (const m of text.matchAll(/plans(?:\\\\|\\|\/)+([\w.-]{1,120}\.md)/g)) if (m[1]) out.add(m[1])
+  return [...out]
+}

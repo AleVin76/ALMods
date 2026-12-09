@@ -18,6 +18,7 @@ in italiano e personalizzato.
 - [Anteprime](#anteprime)
 - [Sessioni](#sessioni)
 - [Registro sessione](#registro-sessione)
+- [Piani](#piani)
 - [Suoni](#suoni)
 - [Riepilogo sopra il prompt](#riepilogo-sopra-il-prompt)
 - [Comandi e tasti](#comandi-e-tasti)
@@ -90,8 +91,9 @@ riporta.
 `CLAUDE_CODE_PROMPT_CACHE_TTL`, l'impostazione `promptCacheTtl`, `ENABLE_PROMPT_CACHING_1H`; altrimenti
 1 ora con un abbonamento entro i limiti, 5 minuti negli altri casi.
 
-**Compattazioni.** Dopo una compattazione del contesto compare una riga `⟲1` (numero di compattazioni).
-`⟲~1 (stimato)` indica che il conteggio è dedotto (vedi [sotto](#cosa-è-dedotto-e-non-misurato)).
+**Compattazioni.** Dopo una compattazione del contesto compare `🗜️ 1` (una pressa, con il numero di compattazioni) nella riga
+dello sforzo, prima del costo; passandoci sopra con il mouse un riquadro dice cosa conta. `🗜️ ~1` indica che
+il conteggio è dedotto (vedi [sotto](#cosa-è-dedotto-e-non-misurato)).
 
 ## Architetto
 
@@ -189,6 +191,46 @@ scorre dentro il suo box: rotella o frecce con il pannello selezionato; sotto il
 quante righe restano. Se gli altri box lasciano meno di 4 righe, o in un'app grafica, mostra le ultime
 righe che ci stanno (da 4 a 8), come prima.
 
+## Piani
+
+I piani di sviluppo del progetto corrente. Si aprono con il pulsante `piani` nell'ultima riga del box
+principale, accanto a `suoni`, o con `/almods piani`, e prendono il posto della dashboard finché non
+premi `← pannello`. Mostrano tre fonti, dalla più recente:
+
+- i **file dei piani nel progetto**: tutta la cartella del progetto viene esplorata (fino a 6 livelli,
+  saltando le cartelle nascoste e quelle di compilazione o dei pacchetti: `bin`, `obj`, `node_modules`…).
+  Conta ogni `.md` con un nome da piano (`PIANO_*`, `piano-…`, `plan`, `roadmap`, `TODO`) e ogni `.md`
+  dentro una cartella da piani (`PIANI`, `plans`, `planning`, `roadmap`), per esempio `IA_Service/PIANI`;
+- le **liste di attività** create dall'agente nelle sessioni di questo progetto, compresa questa;
+- i **piani della modalità piano** (`shift+tab`) che le sessioni recenti del progetto citano.
+
+Per ogni piano:
+
+| Elemento | Significato |
+| --- | --- |
+| `▸ titolo` | il titolo della sessione o del piano; premilo per aprire o chiudere l'elenco dei passi |
+| `attività` / `piano` · data | da quale fonte viene e quando è cambiato l'ultima volta |
+| riga grigia | il passo in corso, o la prima riga della descrizione |
+| barra · `3/5 · 60%` | passi completati sul totale: verde al 100%, ambra da metà, il colore del principale sotto |
+| `✓` `◐` `○` | nell'elenco aperto: passo fatto, in corso, da fare |
+
+In un file di piano i passi si leggono, nell'ordine:
+
+1. dalle caselle (`- [x]` fatto, `- [ ]` da fare, `- [~]` in corso);
+2. altrimenti dalle righe delle tabelle con una colonna `Stato` (`fatto`, `completato`, `✅` = fatto;
+   `in corso`, `parziale` = in corso; il resto da fare);
+3. altrimenti dai titoli `## Fase …` / `## Passo …` o segnati con ✅;
+4. altrimenti dagli elenchi sotto le sezioni che dicono uno stato (`## Da fare`, `## Fatti`, `## In corso`,
+   `## Completati`…): ogni voce principale è un passo in quello stato, il titolo è la parte in grassetto.
+5. altrimenti dalla sezione `## Fasi` (tabella o elenco numerato senza stato proprio): una fase è fatta se
+   la sua riga ha ✅, se la riga `Stato:` la dice fatta (`F0-F5 implementate`, `realizzato F1–F8`,
+   `fasi 1-4 implementate`) o se il piano dice `Piano chiuso`;
+6. per un file di TODO (`TODO`, `attività aperte` nel titolo): ogni voce principale delle sezioni è da fare,
+   tranne quelle che iniziano con `Corretto`, `Fatto`, `Risolto`.
+
+Senza nessuno di questi compare `nessun passo`. La riga grigia è la riga `Stato:` del file, se c'è. `aggiorna` rilegge tutto. Nel terminale
+l'elenco scorre con la rotella o le frecce.
+
 ## Suoni
 
 Pagina di impostazione dei suoni: si apre con il pulsante `suoni` nell'ultima riga del box principale o con
@@ -226,6 +268,7 @@ l'ultimo turno. `/almods layout compact` mostra il pannello completo.
 | `/almods` | apre/chiude il pannello |
 | `/almods apri` · `chiudi` | apre · chiude |
 | `/almods azzera` | svuota agenti, permessi, consulti, registro e turno (costi, limiti e compattazioni restano) |
+| `/almods piani` | apre la pagina dei piani del progetto |
 | `/almods suoni` | apre la pagina dei suoni |
 | `/almods sessioni` | elenca le sessioni salvate del progetto |
 | `/almods riprendi N` | riprende la sessione N dell'elenco |
@@ -264,7 +307,7 @@ In `/config`, o in `settings.json` sotto `pluginConfigs["<id>"].options`, dove `
 ## Cosa è dedotto e non misurato
 
 - **Momenti dell'architetto**: dedotti dall'andamento del turno, marcati `(dedotto)`.
-- **Compattazioni stimate** (`⟲~`): dove Claude Code non passa l'evento di compattazione alla mod
+- **Compattazioni stimate** (`🗜️ ~`): dove Claude Code non passa l'evento di compattazione alla mod
   (login Team/Enterprise o impostazioni gestite), una richiesta che trova il contesto svuotato dopo una
   risposta conta come compattazione. Anche un rewind al primo prompt si legge così.
 - **Contesto di un agente** (`ctx`): l'intero input dell'ultima richiesta, non un costo.

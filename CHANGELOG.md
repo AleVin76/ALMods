@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.3
+- Contatore delle compattazioni con l'icona della pressa (`🗜️ N`), spostato nella riga dello sforzo, prima del costo, con un tooltip al passaggio del mouse.
+- Piani: letti anche le tabelle `Stato`, le sezioni `Da fare`/`Fatti`, le fasi con lo stato nella riga `Stato:`, i piani chiusi e i file TODO; ricerca in tutto il progetto.
+- Pagina **piani** (pulsante `piani` accanto a `suoni`, o `/almods piani`): i file dei piani trovati in tutto il progetto (`PIANO_*`, `plan`, `TODO`, cartelle `PIANI`/`plans`…), le liste di attività dell'agente e i piani della modalità piano del progetto, con descrizione, barra di completamento ed elenco dei passi.
+
 ## 0.2.2
 - Registro scorrevole nel terminale: tutta la storia, la riga più recente in alto.
 - Pulsante `suoni` nell'ultima riga del box principale; tolta la legenda dei colori in alto (una riga in più).

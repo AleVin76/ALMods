@@ -1,6 +1,6 @@
 {
   "name": "almods",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "ALMods: live agent dashboard for Claude Code, personalised fork of Flightdeck",
   "author": {
     "name": "Alessandro Vinciguerra"

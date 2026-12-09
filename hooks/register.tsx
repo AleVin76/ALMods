@@ -1,6 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderChildren } from 'claude-code'
 
+import type { PlanInfo, PlanItem } from '../types'
 import type { AgentCard, Architect, Bucket, Check, Gate, Layout, LogLine, Loop, Main, Preview, Roster, SavedSession, SoundPrefs, Turn, Usage, View } from '../types'
 import {
   DEFAULT_ARCHITECT,
@@ -26,6 +27,7 @@ import {
   afterResponse,
   claimCompactRead,
   compactMark,
+  compactHint,
   contextFill,
   faultKey,
   forgetCompactRead,
@@ -109,6 +111,18 @@ import {
   isPreviewUrl,
   isPublishTool,
   previewUrlIn,
+  MAX_PLANS,
+  MAX_PLAN_ITEMS,
+  parseTaskFile,
+  planFromMarkdown,
+  planNamesIn,
+  planProgress,
+  todosToItems,
+  isPlanDir,
+  isPlanFileName,
+  isSkippedDir,
+  MAX_PLAN_FILES,
+  MAX_SCAN_DIRS,
 } from './core'
 import type { MeterInput } from './core'
 import type { Config, Panel, SoundKey } from './core'
@@ -136,6 +150,7 @@ const sounds = atom({ plugin: 'almods', key: 'sounds' } as const, DEFAULT_SOUNDS
 const soundFiles = atom({ plugin: 'almods', key: 'soundFiles' } as const, [])
 const previews = atom({ plugin: 'almods', key: 'previews' } as const, [])
 const previewAuto = atom({ plugin: 'almods', key: 'previewAuto' } as const, false)
+const plans = atom({ plugin: 'almods', key: 'plans' } as const, [])
 
 type ServerBlock = { type: string; id?: string; name?: string; tool_use_id?: string }
 
@@ -418,6 +433,119 @@ async function tryOpen($: EngineInterface, url: string) {
   }
 }
 
+// ---------------------------------------------------------------- plans
+
+/** This session's TodoWrite list, which Claude Code keeps nowhere this mod reads. */
+let sessionTodos: PlanItem[] = []
+
+async function getPlans($: EngineInterface): Promise<PlanInfo[]> {
+  return listOf<PlanInfo>(await read($, plans)).filter(x => x && typeof x.id === 'string')
+}
+
+const nameOf = (path: string) => path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1)
+const dirOf = (path: string) => path.slice(0, Math.max(0, Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))))
+
+/**
+ * The development plans of this project: the task lists the agent kept in its sessions here
+ * (`~/.claude/tasks/<session>/`), the plan-mode files those sessions name (`~/.claude/plans/`), and this
+ * session's TodoWrite list. The newest first.
+ */
+/**
+ * The plan files of a project: a walk of its tree from the root, breadth first, that skips hidden folders
+ * and build or package output, and stops at 6 levels, 800 folders or 80 files.
+ */
+async function findPlanFiles($: EngineInterface, root: string): Promise<{ rel: string; mtimeMs: number }[]> {
+  const out: { rel: string; mtimeMs: number }[] = []
+  const queue: { rel: string; depth: number; inPlanDir: boolean }[] = [{ rel: '', depth: 0, inPlanDir: false }]
+  let visited = 0
+  while (queue.length > 0 && visited < MAX_SCAN_DIRS && out.length < MAX_PLAN_FILES) {
+    const dir = queue.shift()!
+    visited += 1
+    const entries = await $.fs.list(dir.rel ? `${root}/${dir.rel}` : root).catch(() => [])
+    for (const e of entries) {
+      const rel = dir.rel ? `${dir.rel}/${e.name}` : e.name
+      if (e.kind === 'dir') {
+        if (dir.depth < 6 && !isSkippedDir(e.name)) queue.push({ rel, depth: dir.depth + 1, inPlanDir: dir.inPlanDir || isPlanDir(e.name) })
+      } else if (e.kind === 'file' && /\.md$/i.test(e.name) && (dir.inPlanDir || isPlanFileName(e.name))) {
+        out.push({ rel, mtimeMs: e.mtimeMs })
+        if (out.length >= MAX_PLAN_FILES) break
+      }
+    }
+  }
+  return out
+}
+
+async function refreshPlans($: EngineInterface) {
+  const info = await $.session.info().catch(() => null)
+  const transcript = info?.transcriptPath ?? ''
+  const projectDir = dirOf(transcript)
+  if (!projectDir) return
+  const claudeDir = dirOf(dirOf(projectDir))
+  const currentId = nameOf(transcript).replace(/\.jsonl$/, '')
+  const sessionsHere = (await $.fs.list(projectDir).catch(() => []))
+    .filter(f => f.kind === 'file' && f.name.endsWith('.jsonl'))
+    .sort((a, b) => b.mtimeMs - a.mtimeMs)
+  const ids = new Set(sessionsHere.map(f => f.name.slice(0, -'.jsonl'.length)))
+  const titles = new Map((await getSessions($)).map(x => [x.id, x.title]))
+  const found: PlanInfo[] = []
+
+  // Task lists: one folder a session, one JSON file a task.
+  const taskDirs = (await $.fs.list(`${claudeDir}/tasks`).catch(() => [])).filter(d => d.kind === 'dir' && ids.has(d.name))
+  for (const d of taskDirs) {
+    const files = (await $.fs.list(`${claudeDir}/tasks/${d.name}`).catch(() => []))
+      .filter(f => f.kind === 'file' && f.name.endsWith('.json'))
+      .sort((a, b) => Number.parseInt(a.name, 10) - Number.parseInt(b.name, 10))
+      .slice(0, MAX_PLAN_ITEMS)
+    const tasks = []
+    let mtime = d.mtimeMs
+    for (const f of files) {
+      const t = parseTaskFile(String(await $.fs.read(`${claudeDir}/tasks/${d.name}/${f.name}`, { offset: 0, length: 65_536 }).catch(() => '')))
+      if (t) tasks.push(t)
+      mtime = Math.max(mtime, f.mtimeMs)
+    }
+    if (tasks.length === 0) continue
+    found.push({
+      id: `attivita:${d.name}`,
+      kind: 'attivita',
+      title: d.name === currentId ? 'questa sessione' : (titles.get(d.name) ?? tasks[0]?.item.text ?? 'lista di attività'),
+      summary: tasks.find(t => t.item.status === 'doing')?.item.text ?? tasks[0]?.description.split('\n').find(l => l.trim()) ?? '',
+      items: tasks.map(t => t.item),
+      mtimeMs: mtime,
+    })
+  }
+
+  // Plan-mode files that this project's recent sessions name.
+  const named = new Set<string>()
+  for (const f of sessionsHere.slice(0, 15)) {
+    const file = `${projectDir}/${f.name}`
+    const head = String(await $.fs.read(file, { offset: 0, length: 65_536 }).catch(() => ''))
+    const tail = f.size > 65_536 ? String(await $.fs.read(file, { offset: Math.max(65_536, f.size - 262_144), length: 262_144 }).catch(() => '')) : ''
+    for (const n of [...planNamesIn(head), ...planNamesIn(tail)]) named.add(n)
+  }
+  const planFiles = (await $.fs.list(`${claudeDir}/plans`).catch(() => [])).filter(f => f.kind === 'file' && named.has(f.name))
+  for (const f of planFiles) {
+    const plan = planFromMarkdown(String(await $.fs.read(`${claudeDir}/plans/${f.name}`, { offset: 0, length: 131_072 }).catch(() => '')))
+    found.push({ id: `piano:${f.name}`, kind: 'piano', title: plan.title || f.name.replace(/\.md$/, ''), summary: plan.summary, items: plan.items, mtimeMs: f.mtimeMs })
+  }
+
+  // Plan files kept in the project itself, anywhere under its root: a .md file named like a plan
+  // (PIANO_*, plan, roadmap, TODO…) or any .md file in a folder named like one (PIANI, plans…).
+  const cwd = await $.session.cwd().catch(() => '')
+  if (cwd) {
+    const root = cwd.replace(/[\\/]+$/, '')
+    for (const f of await findPlanFiles($, root)) {
+      const plan = planFromMarkdown(String(await $.fs.read(`${root}/${f.rel}`, { offset: 0, length: 131_072 }).catch(() => '')))
+      found.push({ id: `progetto:${f.rel}`, kind: 'piano', title: plan.title || nameOf(f.rel).replace(/\.md$/i, ''), summary: plan.summary, items: plan.items, mtimeMs: f.mtimeMs })
+    }
+  }
+
+  if (sessionTodos.length > 0) {
+    found.push({ id: 'todo:sessione', kind: 'attivita', title: 'questa sessione (todo)', summary: sessionTodos.find(t => t.status === 'doing')?.text ?? '', items: sessionTodos, mtimeMs: await $.clock.now() })
+  }
+  found.sort((a, b) => b.mtimeMs - a.mtimeMs)
+  await update($, plans, () => found.slice(0, MAX_PLANS))
+}
+
 async function refreshTtl($: EngineInterface) {
   // Each name spelled out: the engine lists the variables a module reads.
   const orNone = (v: string | null | undefined) => v ?? undefined
@@ -454,7 +582,7 @@ export const register: Register = (on, options) => {
     await $.command.register({
       name: 'almods',
       description: 'ALMods, la dashboard live degli agenti: apri, chiudi, azzera o imposta il layout',
-      argumentHint: '[apri|chiudi|azzera|suoni|sessioni|riprendi N|layout auto|compact|wide|mini]',
+      argumentHint: '[apri|chiudi|azzera|suoni|piani|sessioni|riprendi N|layout auto|compact|wide|mini]',
     })
     await migrate($)
     // A host without usage (headless, an SDK host, a session not yet bound) just starts without it.
@@ -517,6 +645,12 @@ export const register: Register = (on, options) => {
       await update($, view, v => ({ ...normalize(DEFAULT_VIEW, v), page: 'suoni' as const }))
       const opened = await openPane($, cfg)
       return { text: opened.isPlaced ? 'ALMods: impostazioni dei suoni.' : `Il pannello non è ancora visibile: ${opened.reason}` }
+    }
+    if (verb === 'piani' || verb === 'plans') {
+      await refreshPlans($).catch(() => undefined)
+      await update($, view, v => ({ ...normalize(DEFAULT_VIEW, v), page: 'piani' as const }))
+      const opened = await openPane($, cfg)
+      return { text: opened.isPlaced ? 'ALMods: piani del progetto.' : `Il pannello non è ancora visibile: ${opened.reason}` }
     }
     if (verb === 'sessioni' || verb === 'sessions') {
       await refreshSessions($)
@@ -759,6 +893,11 @@ export const register: Register = (on, options) => {
       return ran
     }
     const hasFailed = didRun && ran.isError === true
+    // The plans page follows the agent's task lists as they change.
+    if (didRun && !hasFailed && !e.agentId && (e.tool === 'TodoWrite' || e.tool === 'TaskCreate' || e.tool === 'TaskUpdate')) {
+      if (e.tool === 'TodoWrite') sessionTodos = todosToItems((e as unknown as { todos?: unknown }).todos)
+      if ((await getView($)).page === 'piani') void refreshPlans($).catch(() => undefined)
+    }
     // A published artifact: its link goes to the previews panel, and to the browser when auto-open is on.
     if (didRun && !hasFailed && isPublishTool(String(e.tool))) {
       const url = previewUrlIn(ran.result ?? ran.content ?? ran.text)
@@ -947,7 +1086,95 @@ export const register: Register = (on, options) => {
     ])
     // The body's own width, down to the narrowest dock Claude Code seats (24): a wider drawing is cut off at the frame.
     const W = Math.max(24, e.props.bodyColumns)
-    const setPage = (page: 'dash' | 'suoni') => update($, view, x => ({ ...normalize(DEFAULT_VIEW, x), page }))
+    const setPage = (page: 'dash' | 'suoni' | 'piani') => update($, view, x => ({ ...normalize(DEFAULT_VIEW, x), page }))
+
+    // ---- plans page: the project's development plans, each with its completion; a press opens one
+    if (v.page === 'piani') {
+      const list = await getPlans($)
+      const openId = v.planOpen ?? null
+      const bar = (pct: number | null, width: number) => {
+        const n = Math.max(4, width)
+        const full = pct === null ? 0 : Math.round((pct / 100) * n)
+        return { on: '▰'.repeat(full), off: '▱'.repeat(n - full) }
+      }
+      const mark = (st: PlanItem['status']) => (st === 'done' ? '✓' : st === 'doing' ? '◐' : '○')
+      const planBox = (x: PlanInfo, i: number) => {
+        const pr = planProgress(x.items)
+        const isOpen = openId === x.id
+        const color = pr.pct === null ? C.faint : pr.pct >= 100 ? C.gate : pr.pct >= 50 ? C.amber : C.main
+        const tail = pr.pct === null ? 'nessun passo' : `${pr.done}/${pr.total} · ${pr.pct}%`
+        const b = bar(pr.pct, W - 4 - tail.length - 1)
+        return (
+          <Box key={`plan-${i}`} flexDirection="column" borderStyle="round" borderColor={isOpen ? color : C.faint} paddingX={1} width={W} flexShrink={0}>
+            <Box justifyContent="space-between" columnGap={1}>
+              <Box flexGrow={1} overflow="hidden">
+                <Button
+                  key={`plan-open-${i}`}
+                  plain
+                  label={shorten(`${isOpen ? '▾' : '▸'} ${x.title}`, Math.max(8, W - 4 - 12))}
+                  onPress={() => update($, view, y => ({ ...normalize(DEFAULT_VIEW, y), planOpen: normalize(DEFAULT_VIEW, y).planOpen === x.id ? null : x.id }))}
+                />
+              </Box>
+              <Box flexShrink={0}>
+                <Text color={C.faint}>{`${x.kind === 'piano' ? 'piano' : 'attività'} · ${fmtWhen(x.mtimeMs).slice(0, 5)}`}</Text>
+              </Box>
+            </Box>
+            {x.summary ? (
+              <Text dimColor wrap="truncate">
+                {x.summary}
+              </Text>
+            ) : null}
+            <Box width={W - 4} columnGap={1}>
+              <Box flexShrink={0}>
+                <Text color={color}>{b.on}</Text>
+                <Text color={C.faint}>{b.off}</Text>
+              </Box>
+              <Text color={color} wrap="truncate">
+                {tail}
+              </Text>
+            </Box>
+            {isOpen
+              ? x.items.map((it, k) => (
+                  <Box key={`plan-${i}-item-${k}`} width={W - 4} columnGap={1}>
+                    <Box flexShrink={0}>
+                      <Text color={it.status === 'done' ? C.gate : it.status === 'doing' ? C.amber : C.faint}>{mark(it.status)}</Text>
+                    </Box>
+                    <Text color={it.status === 'done' ? C.dim : C.text} wrap="truncate">
+                      {it.text}
+                    </Text>
+                  </Box>
+                ))
+              : null}
+          </Box>
+        )
+      }
+      return (
+        <Box flexDirection="column" width={W}>
+          <Box justifyContent="space-between" width={W}>
+            <Text bold wrap="truncate">
+              PIANI · progetto
+            </Text>
+            <Box flexShrink={0} columnGap={2}>
+              <Button key="plans-refresh" plain dimColor label="aggiorna" onPress={() => refreshPlans($)} />
+              <Button key="plans-back" plain label="← pannello" onPress={() => setPage('dash')} />
+            </Box>
+          </Box>
+          {list.length === 0 ? (
+            <Box marginTop={1} width={W}>
+              <Text color={C.faint} wrap="wrap">
+                Nessun piano in questo progetto: compaiono qui le liste di attività create dall'agente e i piani scritti in modalità piano (shift+tab).
+              </Text>
+            </Box>
+          ) : e.surface === 'terminal' ? (
+            <Box key="plans-scroll" flexDirection="column" overflowY="scroll">
+              {list.map(planBox)}
+            </Box>
+          ) : (
+            list.map(planBox)
+          )}
+        </Box>
+      )
+    }
 
     // ---- sounds setup page: in place of the dashboard until closed
     if (v.page === 'suoni') {
@@ -1198,6 +1425,11 @@ export const register: Register = (on, options) => {
         ? [cells.slice(0, 2), cells.slice(2, 4)].filter(r => r.some(([, p]) => p !== null) || r[0]?.[0] === 'meter-ctx')
         : cells.filter(([k, p]) => p !== null || k === 'meter-ctx').map(c => [c])
       const cost = u.costUsd !== null ? fmtUsd(u.costUsd) : ''
+      // The compaction count sits before the cost; its ~ says when it is estimated.
+      const compact = u.compactions > 0 ? compactMark(u) : ''
+      const rightW = (compact ? cellWidth(compact) + (cost ? 2 : 0) : 0) + (cost ? cellWidth(cost) : 0)
+      const hint = compact ? compactHint(u) : ''
+      const hintW = Math.min(inner, cellWidth(hint) + 2)
       return (
         <Box flexDirection="column" borderStyle="round" borderColor={m.isRunning ? C.gate : C.warn} paddingX={1} width={w}>
           <Box justifyContent="space-between">
@@ -1221,14 +1453,22 @@ export const register: Register = (on, options) => {
                 m.mode ? { spans: [{ text: `modo ${m.mode}`, dim: true }] } : null,
                 { spans: [{ text: `${m.steps} req`, dim: true }] },
               ],
-              cost ? Math.max(1, inner - cellWidth(cost) - 1) : inner,
+              rightW > 0 ? Math.max(1, inner - rightW - 1) : inner,
               3,
             )}
-            {cost ? (
-              <Box flexShrink={0}>
-                <Text color={C.text} bold>
-                  {cost}
-                </Text>
+            {rightW > 0 ? (
+              <Box flexShrink={0} columnGap={2}>
+                {compact ? (
+                  // A pointer on the count lights its group: the card below it, drawn by the box.
+                  <Box key="compact-mark" hover={{ scope: 'compact-hint' }}>
+                    <Text color={C.amber}>{compact}</Text>
+                  </Box>
+                ) : null}
+                {cost ? (
+                  <Text color={C.text} bold>
+                    {cost}
+                  </Text>
+                ) : null}
               </Box>
             ) : null}
           </Box>
@@ -1237,24 +1477,42 @@ export const register: Register = (on, options) => {
               {r.map(cellBox)}
             </Box>
           ))}
-          {u.compactions > 0
-            ? line(
-                [
-                  { spans: [{ text: compactMark(u), color: C.amber }] },
-                  // Left out first when the line is short; the ~ in the mark still says it.
-                  u.isCompactEstimate ? { spans: [{ text: '(stimato)', color: C.faint }] } : null,
-                ],
-                inner,
-              )
-            : null}
           <Box key="main-last" width={inner} justifyContent="space-between" columnGap={1}>
             <Text dimColor wrap="truncate">
               {m.speed ? `ultima req  ${fmtSpeed(m.speed)}` : ''}
             </Text>
-            <Box flexShrink={0}>
+            <Box flexShrink={0} columnGap={2}>
+              <Button
+                key="open-plans-btn"
+                plain
+                dimColor
+                label="piani"
+                onPress={async () => {
+                  await setPage('piani')
+                  await refreshPlans($).catch(() => undefined)
+                }}
+              />
               <Button key="open-sounds-btn" plain dimColor label="suoni" onPress={() => setPage('suoni')} />
             </Box>
           </Box>
+          {/* One filled row over the title, right above the count: no live counter redraws it, and its own
+              background hides what is under it. Last, so it paints over what comes before it. */}
+          {compact ? (
+            <Box
+              position="absolute"
+              top={0}
+              right={1}
+              width={hintW}
+              backgroundColor={C.amber}
+              paddingX={1}
+              display="none"
+              hover={{ scope: 'compact-hint', display: 'flex' }}
+            >
+              <Text color="inverseText" bold wrap="truncate">
+                {hint}
+              </Text>
+            </Box>
+          ) : null}
         </Box>
       )
     }

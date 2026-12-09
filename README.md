@@ -46,12 +46,13 @@ Nell'app desktop: `+` accanto alla casella del prompt, poi Plugins, Add marketpl
 | --- | --- |
 | `/almods` | apre/chiude il pannello |
 | `/almods apri` · `chiudi` · `azzera` | apre · chiude · azzera |
+| `/almods piani` | piani di sviluppo del progetto con il loro completamento |
 | `/almods suoni` | pagina dei suoni (fine attività, serve una risposta) |
 | `/almods sessioni` | elenca le sessioni salvate del progetto |
 | `/almods riprendi N` | riprende la sessione N |
 | `/almods layout auto\|compact\|wide\|mini` | layout per la sessione |
 
-Nel pannello: `↗ apri` apre un'anteprima (artefatto) nel browser, `suoni` (ultima riga del box principale) la pagina dei suoni; `1-6` espandono gli agenti, `f/s/a` i dettagli dei permessi; click su una sessione per riprenderla.
+Nel pannello: `↗ apri` apre un'anteprima (artefatto) nel browser, `piani` e `suoni` (ultima riga del box principale) le pagine dei piani e dei suoni; `1-6` espandono gli agenti, `f/s/a` i dettagli dei permessi; click su una sessione per riprenderla.
 
 ## Sviluppo
 
