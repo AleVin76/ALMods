@@ -19,7 +19,7 @@ in italiano e personalizzato.
 - [Sessioni](#sessioni)
 - [Registro sessione](#registro-sessione)
 - [Piani](#piani)
-- [Suoni](#suoni)
+- [Setup](#setup)
 - [Riepilogo sopra il prompt](#riepilogo-sopra-il-prompt)
 - [Comandi e tasti](#comandi-e-tasti)
 - [Opzioni](#opzioni)
@@ -47,33 +47,34 @@ quello del modello principale, degli agenti, dei permessi o dell'architetto.
 
 I pannelli senza nulla da mostrare non occupano spazio: in una sessione senza subagenti vedi solo il box
 principale, le sessioni e il registro. I box stanno uno sotto l'altro, senza linee di collegamento: il
-lavoro in corso si vede dai punti `●•` che scorrono sul loro bordo inferiore (principale e permessi mentre
-il modello lavora, architetto mentre è in consulto). SESSIONI e REGISTRO SESSIONE si spengono dalla riga
-`pannelli` del box principale.
+lavoro in corso si vede dall'indicatore braille `⠹` che gira nell'angolo interno in alto a destra
+(principale e permessi mentre il modello lavora, agenti mentre un agente è in corso, architetto mentre è in consulto). SESSIONI, REGISTRO SESSIONE e AGENTI si spengono dalla
+riga `pannelli` del box principale.
 
 ## Box principale
 
 ```
 ╭──────────────────────────────────────────────────────────╮
-│ PRINCIPALE · Opus 5.5                         ● al lavoro │
-│ sforzo ▮▮▮▯ high   modo auto   42 req              $1.84 │
+│ PRINCIPALE · Opus 5.5                         al lavoro ⠹ │
+│ sforzo ▮▮▮▯ high   modo auto   42 req     compatta  $1.84 │
 │ 🧠 ▰▰▰▰▰▱▱▱▱▱▱ 45% 90k/200k  ⏳ ▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱ 48:12    │
 │ 🕔 ▰▰▰▱▱▱▱▱ 19% 14:30 (3:10:00)  📅 ▰▱▱▱ 3% 12/12 09:00 (4g 2:00:00) │
-│ ultima req  ttft 0.8s                  esplora  piani  suoni │
+│ ultima req  ttft 0.8s                  esplora  piani  setup │
 │ ──────────────────────────────────────────────────────── │
-│ pannelli  ■ sessioni  ■ registro                         │
+│ pannelli  ■ sessioni  ■ registro  ■ agenti               │
 ╰──────────────────────────────────────────────────────────╯
 ```
 
 | Elemento | Significato |
 | --- | --- |
-| **Bordo** | **verde** mentre il modello lavora, **rosso** quando è fermo; mentre lavora, sul tratto orizzontale del bordo inferiore (angoli esclusi) scorrono dei punti `●•` |
-| **Titolo** | il modello in uso; a destra `● al lavoro` o `○ inattivo` |
+| **Bordo** | **verde** mentre il modello lavora, **rosso** quando è fermo |
+| **Titolo** | il modello in uso; a destra `al lavoro` o `○ inattivo` e, nell'angolo, un indicatore braille (`⠋⠙⠹…`) che gira mentre il modello lavora, cambiando tra colori brillanti; da fermo la sua cella resta vuota, così il testo non si sposta |
 | **sforzo** | il livello di ragionamento (effort) dell'ultima richiesta: `low`, `medium`, `high`, `xhigh`/`max` |
 | **modo** | la modalità permessi (`default`, `auto`, `plan`, …) |
 | **req** | le richieste al modello del ciclo principale |
+| **compatta** | compatta subito la chat, come `/compact`, senza aspettare la soglia automatica. Funziona tra un turno e l'altro: mentre il modello lavora è attenuato e premendolo compare un avviso |
 | **Costo** (a destra) | la spesa stimata della sessione, se il piano la riporta |
-| **pannelli** | `■ sessioni` e `■ registro` accendono e spengono i box SESSIONI e REGISTRO SESSIONE (`□` = spento): le righe liberate vanno agli agenti; la scelta resta anche nelle sessioni successive |
+| **pannelli** | `■ sessioni`, `■ registro` e `■ agenti` accendono e spengono i box SESSIONI, REGISTRO SESSIONE e AGENTI (`□` = spento): le righe liberate vanno agli altri box (quelle di sessioni e registro agli agenti); la scelta resta anche nelle sessioni successive |
 | **ultima req** | `ttft`: quanto ha impiegato l'ultima richiesta a dare il primo pezzo di risposta |
 
 ### I quattro contatori
@@ -129,14 +130,16 @@ Ogni verifica di permesso su una chiamata di tool è un quadratino:
 Sotto: i totali (`12 consentiti · 3 tu · 0 negati`) e una tabella con una cella per famiglia di tool:
 **file** (lettura, scrittura, ricerca), **shell** (Bash, PowerShell), **altro**, ciascuna con il nome a
 sinistra e il numero di verifiche allineato a destra (sotto le 39 colonne una riga per famiglia). Mentre il
-modello lavora, sul bordo inferiore del box scorrono i punti `●•`, come nel box principale. Premendole (o con i tasti `f`,
+modello lavora, nell'angolo in alto a destra gira l'indicatore braille, come nel box principale. Premendole (o con i tasti `f`,
 `s`, `a`) si aprono le ultime 5 verifiche di quella famiglia con il loro esito, e la sua cella si evidenzia. Le credenziali sono
 sempre mascherate (`•••`).
 
 ## Agenti
 
 I subagenti avviati dalla sessione, in un box con il bordo nel colore degli agenti e il titolo
-`AGENTI · 2 in corso · 5 totali`.
+`AGENTI · 2 in corso · 5 totali`. Mentre almeno un agente è in corso, nell'angolo interno in alto a
+destra gira lo stesso indicatore braille dei box principale e permessi (al posto delle vecchie linee
+animate sopra e sotto le schede).
 
 - **Schede** (fino a `maxCards`, per default 3): il compito, il tipo e il modello se diverso dal
   principale, una riga a due celle, `🧠` (contesto dell'ultima richiesta, come nel box principale) │ `📤` (token prodotti), con i numeri allineati a destra (i passi sono nel dettaglio dell'agente), lo stato
@@ -215,7 +218,7 @@ successive): le sue righe vanno agli agenti, e la rotellina fa scorrere l'elenco
 ## Piani
 
 I piani di sviluppo del progetto corrente. Si aprono con il pulsante `piani` nell'ultima riga del box
-principale, accanto a `suoni`, o con `/almods piani`, e prendono il posto della dashboard finché non
+principale, accanto a `setup`, o con `/almods piani`, e prendono il posto della dashboard finché non
 premi `← pannello`. Mostrano tre fonti, dalla più recente:
 
 - i **file dei piani nel progetto**: tutta la cartella del progetto viene esplorata (fino a 6 livelli,
@@ -276,10 +279,13 @@ esploratore di file.
   ripristinare; `annulla` (o `n`, o qualsiasi altro tasto) lascia tutto com'è. Non si può eliminare la
   cartella del progetto né uscire da essa.
 
-## Suoni
+## Setup
 
-Pagina di impostazione dei suoni: si apre con il pulsante `suoni` nell'ultima riga del box principale o con
-`/almods suoni`, e prende il posto della dashboard finché non premi `← pannello`.
+Pagina delle impostazioni: si apre con il pulsante `setup` nell'ultima riga del box principale o con
+`/almods setup` (anche `/almods suoni`), e prende il posto della dashboard finché non premi `← pannello`.
+Ha due sezioni: **SUONI** e **CONTESTO**.
+
+### Suoni
 
 | Suono | Quando suona |
 | --- | --- |
@@ -300,6 +306,20 @@ tutte le sessioni. All'inizio sono spenti: se hai già degli hook `Stop` o `Noti
 suono nelle impostazioni di Claude Code, accendendoli qui sentirai entrambi. Due suoni a meno di 3
 secondi l'uno dall'altro (un permesso e la sua notifica) ne fanno uno solo.
 
+### Contesto: compattazione anticipata
+
+| Comando | Fa |
+| --- | --- |
+| `● attiva` / `○ spenta` | accende o spegne la compattazione anticipata |
+| `‹` `›` | abbassano o alzano la soglia di 5 punti, dal 30% al 95% (predefinita 70%) |
+
+Accesa, alla fine di ogni turno del modello principale ALMods guarda il contesto `🧠`: se ha raggiunto la
+soglia compatta la chat da solo, come `/compact`, prima che lo faccia Claude Code alla sua soglia
+automatica. Il registro segna `compattazione anticipata · contesto 74% ≥ 70%`. Non compatta durante un
+turno, né due volte di fila senza una nuova risposta in mezzo. All'inizio è spenta; la scelta è salvata
+nello store della mod e vale per tutte le sessioni. Per compattare subito, una volta, c'è il pulsante
+`compatta` nel box principale.
+
 ## Riepilogo sopra il prompt
 
 Senza schermo intero il pannello compare sopra il prompt in al massimo 8 righe: modello e stato,
@@ -315,7 +335,7 @@ l'ultimo turno. `/almods layout compact` mostra il pannello completo.
 | `/almods azzera` | svuota agenti, permessi, consulti, registro e turno (costi, limiti e compattazioni restano) |
 | `/almods piani` | apre la pagina dei piani del progetto |
 | `/almods esplora` | apre l'esploratore del progetto e dei file della sessione |
-| `/almods suoni` | apre la pagina dei suoni |
+| `/almods setup` | apre la pagina delle impostazioni: suoni e compattazione anticipata (`/almods suoni` fa lo stesso) |
 | `/almods sessioni` | elenca le sessioni salvate del progetto |
 | `/almods riprendi N` | riprende la sessione N dell'elenco |
 | `/almods layout auto\|compact\|wide\|mini` | cambia il layout per questa sessione |
@@ -346,7 +366,7 @@ In `/config`, o in `settings.json` sotto `pluginConfigs["<id>"].options`, dove `
 | `architectLabel` | `ARCHITETTO` | nome del ruolo |
 | `gateLabel` | `PERMESSI` | nome del pannello permessi |
 | `moments` | `true` | mostra i momenti dedotti dei consulti |
-| `motion` | `while-active` | `off` ferma l'animazione sui bordi dei box e sulle linee degli agenti |
+| `motion` | `while-active` | `off` ferma l'indicatore braille dei box |
 | `palette` | `theme` | `pastel` usa colori fissi per terminali scuri |
 | `statusLine` | `false` | scrive contesto, agenti, consulti e negati come testo nella status line |
 

@@ -733,26 +733,8 @@ export const applyStep = (c: AgentCard, s: { model: string; usage: StepUsage; st
 
 export const noteTool = (c: AgentCard, n: ToolNote): AgentCard => ({ ...c, tools: [...c.tools, n].slice(-3) })
 
-/** A surface module's fault key, `desktop:rail.tsx`, from `hooks/rail.tsx` or `hooks\rail.tsx` alike. */
+/** A surface module's fault key, `desktop:spinner.tsx`, from `hooks/spinner.tsx` or `hooks\spinner.tsx` alike. */
 export const faultKey = (surface: string, module: string) => `${surface}:${module.split(/[\\/]/).pop()}`
-
-/** The first Claude Code release whose `Text` takes `mono`, the surface's monospaced face. */
-export const MONO_SINCE = [2, 1, 299] as const
-
-/**
- * Whether the engine a session runs on draws `Text`'s `mono`: its release (`base`, else `version`) is
- * 2.1.299 or later. False when there is no version or it is not spelled as one: the line is then drawn
- * without the face, which only a graphical surface would miss.
- */
-export const knowsMono = (v: { version?: string; base?: string } | null | undefined): boolean => {
-  const m = /^(\d+)\.(\d+)\.(\d+)/.exec(v?.base ?? v?.version ?? '')
-  if (!m) return false
-  for (let i = 0; i < MONO_SINCE.length; i += 1) {
-    const part = Number(m[i + 1])
-    if (part !== MONO_SINCE[i]) return part > MONO_SINCE[i]!
-  }
-  return true
-}
 
 /** A card whose agent was resumed after it finished (SendMessage): running again, its clock from its first spawn. */
 export const resumeCard = (c: AgentCard): AgentCard => ({ ...c, status: 'running', endedAt: null })
@@ -932,6 +914,35 @@ export function normalizeSounds(v: unknown): SoundPrefs {
     return { on: c.on === true, file: isSoundFile(c.file) ? c.file : DEFAULT_SOUNDS[k].file }
   }
   return { fine: cue('fine'), risposta: cue('risposta') }
+}
+
+// ---------------------------------------------------------------- early compaction
+
+/** The early-compaction setting: at the end of a turn, compact once the context passes `pct` percent. */
+export type ContextLimit = { on: boolean; pct: number }
+export const LIMIT_MIN = 30
+export const LIMIT_MAX = 95
+export const LIMIT_STEP = 5
+/** Off until turned on: Claude Code already compacts by itself near the full window. */
+export const DEFAULT_LIMIT: ContextLimit = { on: false, pct: 70 }
+
+/** A stored setting read over its default; a threshold out of range or off the 5% grid snaps back onto it. */
+export function normalizeLimit(v: unknown): ContextLimit {
+  const o = isObject(v) ? v : {}
+  const n = typeof o.pct === 'number' && Number.isFinite(o.pct) ? o.pct : DEFAULT_LIMIT.pct
+  return { on: o.on === true, pct: Math.max(LIMIT_MIN, Math.min(LIMIT_MAX, Math.round(n / LIMIT_STEP) * LIMIT_STEP)) }
+}
+
+/** The threshold a step up or down, held between LIMIT_MIN and LIMIT_MAX. */
+export const stepLimit = (pct: number, dir: 1 | -1) => Math.max(LIMIT_MIN, Math.min(LIMIT_MAX, pct + dir * LIMIT_STEP))
+
+/**
+ * Whether a finished turn should compact now: the setting is on, the context's fill is known and at or past
+ * the threshold, and no compaction has come since the last response (whose reading would be stale).
+ */
+export function shouldCompactEarly(limit: ContextLimit, pct: number | null, lastCompactAt: number | null, lastResponseAt: number | null): boolean {
+  if (!limit.on || pct === null || pct < limit.pct) return false
+  return !(lastCompactAt !== null && (lastResponseAt === null || lastCompactAt >= lastResponseAt))
 }
 
 /** The file before or after `current` in `files`, wrapping round; `current` when the list is empty. */

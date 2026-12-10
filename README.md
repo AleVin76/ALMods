@@ -35,7 +35,7 @@ Nell'app desktop: `+` accanto alla casella del prompt, poi Plugins, Add marketpl
 | `hooks/hooks.json` | punta a `register.tsx` |
 | `hooks/register.tsx` | hook eventi, stato, disegno pannelli |
 | `hooks/core.ts` | reducer, formatter, layout (funzioni pure) |
-| `hooks/rail.tsx`, `hooks/elapsed.tsx` | animazione sui bordi dei box e sulle linee degli agenti, orologi live |
+| `hooks/spinner.tsx`, `hooks/elapsed.tsx` | indicatore braille dei box, orologi live |
 | `hooks/meter.tsx` | contatori della griglia 2x2, conto alla rovescia live |
 | `types/index.d.ts` | contratto `$.state` (chiave `almods`) |
 | `tests/almods.test.ts` | test |

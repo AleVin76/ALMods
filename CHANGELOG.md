@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.7
+- L'animazione sul bordo inferiore lascia il posto a un indicatore braille (`⠋⠙⠹…`) nell'angolo interno in alto a destra dei box principale e permessi (architetto: mentre è in consulto). La sua cella resta riservata anche da fermo.
+- Titolo del box principale: `al lavoro` senza pallino.
+- L'indicatore braille cambia tra colori brillanti mentre gira.
+- Pulsante `compatta` nel box principale, prima del costo: compatta subito la chat (come `/compact`), tra un turno e l'altro.
+- Il pulsante `suoni` diventa `setup` (anche `/almods setup`): la pagina delle impostazioni ha le sezioni SUONI e CONTESTO.
+- Compattazione anticipata (in setup › CONTESTO): accesa, a fine turno ALMods compatta la chat da solo quando il contesto supera la soglia scelta (30–95%, predefinita 70%); scelta memorizzata.
+- Box AGENTI: l'indicatore braille nell'angolo in alto a destra, mentre un agente è in corso, sostituisce le linee animate sopra e sotto le schede (tolto `hooks/rail.tsx`).
+- Riga `pannelli`: anche `■ agenti`, per spegnere e riaccendere il box degli agenti; scelta memorizzata come le altre.
+
 ## 0.2.6
 - Agenti in un box con bordo, titolo `AGENTI` in maiuscolo.
 - Schede degli agenti: contesto `🧠` e token prodotti `📤` al posto di `ctx` e `out`, in due celle di tabella con i numeri allineati a destra; i passi restano nel dettaglio dell'agente.

@@ -116,10 +116,11 @@ export type Receipt = {
 
 export type Layout = 'auto' | 'compact' | 'wide' | 'mini'
 
-export type View = { expanded: string | null; gateOpen: Bucket | null; layout: Layout | null; page?: Page; planOpen?: string | null; exploreOpen?: string[]; exploreSel?: number; exploreTop?: number; exploreConfirm?: string | null; hideSessions?: boolean; hideLog?: boolean; agentsTop?: number | null }
+export type View = { expanded: string | null; gateOpen: Bucket | null; layout: Layout | null; page?: Page; planOpen?: string | null; exploreOpen?: string[]; exploreSel?: number; exploreTop?: number; exploreConfirm?: string | null; hideSessions?: boolean; hideLog?: boolean; hideAgents?: boolean; agentsTop?: number | null }
 
 /** What the pane shows: the dashboard, or the sounds setup page. */
-export type Page = 'dash' | 'suoni' | 'piani' | 'esplora'
+/** `suoni` is the setup page's former name, kept so a stored view still opens it. */
+export type Page = 'dash' | 'setup' | 'suoni' | 'piani' | 'esplora'
 
 /** A file the agent created or changed in this session: its full path and when. */
 export type TouchedFile = { path: string; at: number; isNew: boolean }

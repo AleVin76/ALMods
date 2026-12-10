@@ -3,6 +3,7 @@ import type { EngineInterface, Register, RenderChildren } from 'claude-code'
 
 import type { PlanInfo, PlanItem, TouchedFile } from '../types'
 import type { AgentCard, Architect, Bucket, Check, Gate, Layout, LogLine, Loop, Main, Preview, Roster, SavedSession, SoundPrefs, Turn, Usage, View } from '../types'
+import type { ContextLimit } from './core'
 import {
   DEFAULT_ARCHITECT,
   addCard,
@@ -31,7 +32,6 @@ import {
   contextFill,
   faultKey,
   forgetCompactRead,
-  knowsMono,
   titleLines,
   consultTimeline,
   describeInput,
@@ -106,6 +106,12 @@ import {
   SOUND_LABEL,
   isSoundFile,
   normalizeSounds,
+  normalizeLimit,
+  stepLimit,
+  shouldCompactEarly,
+  DEFAULT_LIMIT,
+  LIMIT_MIN,
+  LIMIT_MAX,
   soundName,
   stepSound,
   PREVIEW_HINT,
@@ -169,6 +175,7 @@ const sounds = atom({ plugin: 'almods', key: 'sounds' } as const, DEFAULT_SOUNDS
 const soundFiles = atom({ plugin: 'almods', key: 'soundFiles' } as const, [])
 const previews = atom({ plugin: 'almods', key: 'previews' } as const, [])
 const previewAuto = atom({ plugin: 'almods', key: 'previewAuto' } as const, false)
+const ctxLimit = atom({ plugin: 'almods', key: 'ctxLimit' } as const, DEFAULT_LIMIT)
 const plans = atom({ plugin: 'almods', key: 'plans' } as const, [])
 const touched = atom({ plugin: 'almods', key: 'touched' } as const, [])
 
@@ -180,14 +187,6 @@ async function getMain($: EngineInterface): Promise<Main> {
 }
 async function getUsage($: EngineInterface): Promise<Usage> {
   return normalize(DEFAULT_USAGE, await read($, usage))
-}
-/** Whether this engine's Text takes `mono`; false when it can't say, or has no `$.session.version` to ask. */
-async function readMono($: EngineInterface): Promise<boolean> {
-  try {
-    return knowsMono(await $.session.version())
-  } catch {
-    return false
-  }
 }
 async function getArchitect($: EngineInterface): Promise<Architect> {
   const a = normalize(DEFAULT_ARCHITECT, await read($, architect))
@@ -429,19 +428,61 @@ const PANELS_KEY = 'pannelli'
 /** The stored choice into this session's view: a box switched off stays off in the next session. */
 async function loadPanels($: EngineInterface) {
   const stored = await $.store.get(PANELS_KEY).catch(() => undefined)
-  const p = typeof stored === 'object' && stored !== null ? (stored as { hideSessions?: unknown; hideLog?: unknown }) : {}
-  await update($, view, x => ({ ...normalize(DEFAULT_VIEW, x), hideSessions: p.hideSessions === true, hideLog: p.hideLog === true }))
+  const p = typeof stored === 'object' && stored !== null ? (stored as { hideSessions?: unknown; hideLog?: unknown; hideAgents?: unknown }) : {}
+  await update($, view, x => ({ ...normalize(DEFAULT_VIEW, x), hideSessions: p.hideSessions === true, hideLog: p.hideLog === true, hideAgents: p.hideAgents === true }))
 }
 
 /** Switches one box: this session's view now, the store for every later session. */
-async function togglePanel($: EngineInterface, which: 'hideSessions' | 'hideLog') {
+async function togglePanel($: EngineInterface, which: 'hideSessions' | 'hideLog' | 'hideAgents') {
   let next = normalize(DEFAULT_VIEW, undefined)
   await update($, view, x => {
     const y = normalize(DEFAULT_VIEW, x)
     next = { ...y, [which]: !y[which] }
     return next
   })
-  await $.store.set(PANELS_KEY, { hideSessions: next.hideSessions === true, hideLog: next.hideLog === true }).catch(() => undefined)
+  await $.store.set(PANELS_KEY, { hideSessions: next.hideSessions === true, hideLog: next.hideLog === true, hideAgents: next.hideAgents === true }).catch(() => undefined)
+}
+
+// ---------------------------------------------------------------- early compaction
+
+/** Key of the early-compaction setting in the mod's own store, which every session reads. */
+const LIMIT_KEY = 'contesto'
+
+async function getLimit($: EngineInterface): Promise<ContextLimit> {
+  return normalizeLimit(await read($, ctxLimit))
+}
+
+async function loadLimit($: EngineInterface) {
+  const stored = await $.store.get(LIMIT_KEY).catch(() => undefined)
+  await update($, ctxLimit, () => normalizeLimit(stored))
+}
+
+/** One change to the setting: this session's state now, the store for every later session. */
+async function changeLimit($: EngineInterface, change: (l: ContextLimit) => ContextLimit) {
+  const next = normalizeLimit(change(await getLimit($)))
+  await update($, ctxLimit, () => next)
+  await $.store.set(LIMIT_KEY, next).catch(() => undefined)
+}
+
+/**
+ * At the end of a main turn: compacts the chat when the setting is on and the context has passed its
+ * threshold. It waits a moment so the turn is over (the engine refuses a compaction during one), and
+ * gives up if another turn has started meanwhile.
+ */
+async function compactIfOver($: EngineInterface) {
+  const [limit, u] = await Promise.all([getLimit($), read($, usage)])
+  const us = normalize(DEFAULT_USAGE, u)
+  const pct = contextFill(us).pct
+  if (!shouldCompactEarly(limit, pct, us.lastCompactAt, us.lastResponseAt)) return
+  await $.clock.sleep(300)
+  if (normalize(DEFAULT_MAIN, await read($, main)).isRunning) return
+  await say($, WHO_MAIN, `compattazione anticipata · contesto ${Math.round(pct ?? 0)}% ≥ ${limit.pct}%`)
+  try {
+    const r = await $.session.compact()
+    if (r.skip) $.ui.toast(`Compattazione anticipata non eseguita: ${r.skip}`)
+  } catch (err) {
+    $.ui.toast(`Compattazione anticipata non riuscita: ${err instanceof Error ? err.message : String(err)}`)
+  }
 }
 
 // ---------------------------------------------------------------- previews (artifacts)
@@ -466,6 +507,24 @@ async function openUrl($: EngineInterface, url: string) {
     timeoutMs: 15_000,
   })
   if (run.exitCode !== 0) throw new Error(run.stderr.trim() || `uscita ${run.exitCode}`)
+}
+
+/**
+ * Compacts the conversation now, as `/compact` does, ahead of the automatic threshold. The engine refuses it
+ * while a turn runs; the press says so rather than failing quietly.
+ */
+async function compactNow($: EngineInterface, isRunning: boolean) {
+  if (isRunning) {
+    $.ui.toast('Compattazione possibile solo tra un turno e l’altro: aspetta che il modello finisca.')
+    return
+  }
+  $.ui.toast('Compattazione della chat in corso…')
+  try {
+    const r = await $.session.compact()
+    $.ui.toast(r.skip ? `Compattazione non eseguita: ${r.skip}` : 'Chat compattata.')
+  } catch (err) {
+    $.ui.toast(`Compattazione non riuscita: ${err instanceof Error ? err.message : String(err)}`)
+  }
 }
 
 async function tryOpen($: EngineInterface, url: string) {
@@ -704,7 +763,7 @@ export const register: Register = (on, options) => {
     await $.command.register({
       name: 'almods',
       description: 'ALMods, la dashboard live degli agenti: apri, chiudi, azzera o imposta il layout',
-      argumentHint: '[apri|chiudi|azzera|suoni|piani|esplora|sessioni|riprendi N|layout auto|compact|wide|mini]',
+      argumentHint: '[apri|chiudi|azzera|setup|piani|esplora|sessioni|riprendi N|layout auto|compact|wide|mini]',
     })
     await migrate($)
     // A host without usage (headless, an SDK host, a session not yet bound) just starts without it.
@@ -728,6 +787,7 @@ export const register: Register = (on, options) => {
     await refreshTtl($)
     await loadSounds($)
     await loadPanels($)
+    await loadLimit($)
     const autoOpen = (await $.store.get(PREVIEW_AUTO_KEY).catch(() => undefined)) === true
     await update($, previewAuto, () => autoOpen)
     void refreshSoundFiles($).catch(() => undefined)
@@ -764,10 +824,10 @@ export const register: Register = (on, options) => {
       await refreshStatus($, cfg)
       return { text: 'ALMods azzerato.' }
     }
-    if (verb === 'suoni' || verb === 'sounds') {
-      await update($, view, v => ({ ...normalize(DEFAULT_VIEW, v), page: 'suoni' as const }))
+    if (verb === 'setup' || verb === 'impostazioni' || verb === 'suoni' || verb === 'sounds') {
+      await update($, view, v => ({ ...normalize(DEFAULT_VIEW, v), page: 'setup' as const }))
       const opened = await openPane($, cfg)
-      return { text: opened.isPlaced ? 'ALMods: impostazioni dei suoni.' : `Il pannello non è ancora visibile: ${opened.reason}` }
+      return { text: opened.isPlaced ? 'ALMods: impostazioni (suoni, compattazione anticipata).' : `Il pannello non è ancora visibile: ${opened.reason}` }
     }
     if (verb === 'esplora' || verb === 'explore') {
       await update($, view, v => ({ ...normalize(DEFAULT_VIEW, v), page: 'esplora' as const }))
@@ -1155,6 +1215,7 @@ export const register: Register = (on, options) => {
       await update($, main, m => ({ ...normalize(DEFAULT_MAIN, m), isRunning: false }))
       await refreshStatus($, cfg)
       if (e.reason === 'answer') await cue($, 'fine')
+      void compactIfOver($).catch(() => undefined)
       return done
     }
     if ((await getArchitect($)).ids.includes(id)) {
@@ -1182,7 +1243,7 @@ export const register: Register = (on, options) => {
   // ---------------------------------------------------------------- drawing
 
   // After a surface module faults on a surface, this load draws it there as plain text; the other
-  // module, and other surfaces, keep theirs. Keyed by faultKey: `desktop:rail.tsx`. `ui.fault` came in
+  // module, and other surfaces, keep theirs. Keyed by faultKey: `desktop:spinner.tsx`. `ui.fault` came in
   // Claude Code 2.1.289, and an older engine refuses to load a module that hooks it: the floor the README
   // states and CI's oldest leg tests.
   const faulted = new Set<string>()
@@ -1195,12 +1256,6 @@ export const register: Register = (on, options) => {
     }
     return next(e)
   })
-
-  // Text's `mono` came in Claude Code 2.1.299, after the 2.1.289 ALMods supports. An older engine refuses
-  // the prop ("Text prop "mono" is not allowed"): a connector drawn with it unmounts the pane, from the first
-  // prompt on, when the first connector appears (#28). So the connectors ask for the face only where the
-  // engine says it is that new, read once per load.
-  let monoRead: Promise<boolean> | null = null
 
   // The explorer's keys, while the pane holds the keyboard: arrows and page keys move the selection;
   // the tree is walked as in a file manager's side tree: → opens a folder or steps into it, ← closes it or
@@ -1280,9 +1335,9 @@ export const register: Register = (on, options) => {
     const { Box, Text, Button, Link } = els
     agentsDrawn = null
     const hasClient = 'Client' in els
-    const hasRail = hasClient && !faulted.has(faultKey(e.surface, 'rail.tsx'))
     const hasClock = hasClient && !faulted.has(faultKey(e.surface, 'elapsed.tsx'))
-    const [m, u, a, g, cards, lp, lines, t, r, v, now, mono, ss, pv, pvAuto] = await Promise.all([
+    const hasSpin = hasClient && cfg.motion && !faulted.has(faultKey(e.surface, 'spinner.tsx'))
+    const [m, u, a, g, cards, lp, lines, t, r, v, now, ss, pv, pvAuto] = await Promise.all([
       getMain($),
       getUsage($),
       getArchitect($),
@@ -1294,14 +1349,13 @@ export const register: Register = (on, options) => {
       read($, receipt),
       getView($),
       $.clock.now(),
-      (monoRead ??= readMono($)),
       getSessions($),
       getPreviews($),
       read($, previewAuto),
     ])
     // The body's own width, down to the narrowest dock Claude Code seats (24): a wider drawing is cut off at the frame.
     const W = Math.max(24, e.props.bodyColumns)
-    const setPage = (page: 'dash' | 'suoni' | 'piani' | 'esplora') => update($, view, x => ({ ...normalize(DEFAULT_VIEW, x), page }))
+    const setPage = (page: 'dash' | 'setup' | 'piani' | 'esplora') => update($, view, x => ({ ...normalize(DEFAULT_VIEW, x), page }))
 
     // ---- explorer: the project's folders and files, the session's artifacts on top; a press opens
     if (v.page === 'esplora') {
@@ -1570,8 +1624,8 @@ export const register: Register = (on, options) => {
     }
 
     // ---- sounds setup page: in place of the dashboard until closed
-    if (v.page === 'suoni') {
-      const [snd, files] = await Promise.all([getSounds($), read($, soundFiles)])
+    if (v.page === 'setup' || v.page === 'suoni') {
+      const [snd, files, limit] = await Promise.all([getSounds($), read($, soundFiles), getLimit($)])
       const list = listOf<string>(files)
       const tryPlay = async (file: string) => {
         try {
@@ -1621,18 +1675,57 @@ export const register: Register = (on, options) => {
         <Box flexDirection="column" width={W}>
           <Box justifyContent="space-between" width={W}>
             <Text bold wrap="truncate">
-              SUONI · impostazioni
+              SETUP · impostazioni
             </Text>
             <Box flexShrink={0}>
               <Button key="snd-back" plain label="← pannello" onPress={() => setPage('dash')} />
             </Box>
           </Box>
-          {SOUND_KEYS.map(cueBox)}
           <Box marginTop={1} width={W}>
+            <Text color={C.main} bold>
+              SUONI
+            </Text>
+          </Box>
+          {SOUND_KEYS.map(cueBox)}
+          <Box width={W}>
             <Text color={C.faint} wrap="wrap">
               {list.length === 0
                 ? `Cartella ${SOUND_DIR} non trovata: i suoni funzionano solo su Windows.`
                 : `‹ › cambiano suono (e lo fanno sentire), ▶ prova lo ripete. I file vengono da ${SOUND_DIR}; le scelte valgono per tutte le sessioni.`}
+            </Text>
+          </Box>
+          <Box marginTop={1} width={W}>
+            <Text color={C.main} bold>
+              CONTESTO
+            </Text>
+          </Box>
+          <Box key="limit-box" flexDirection="column" borderStyle="round" borderColor={limit.on ? C.gate : C.faint} paddingX={1} marginTop={1} width={W}>
+            <Box justifyContent="space-between">
+              <Text color={limit.on ? C.gate : C.dim} bold wrap="truncate">
+                compattazione anticipata
+              </Text>
+              <Box flexShrink={0}>
+                <Button key="limit-on" plain label={limit.on ? '● attiva' : '○ spenta'} onPress={() => changeLimit($, l => ({ ...l, on: !l.on }))} />
+              </Box>
+            </Box>
+            <Box columnGap={1} width={W - 4} overflow="hidden">
+              <Box flexShrink={0}>
+                <Text dimColor>soglia</Text>
+              </Box>
+              <Box flexShrink={0}>
+                <Button key="limit-down" plain dimColor={limit.pct <= LIMIT_MIN} label="‹" onPress={() => changeLimit($, l => ({ ...l, pct: stepLimit(l.pct, -1) }))} />
+              </Box>
+              <Box flexShrink={0} width={4} justifyContent="flex-end">
+                <Text color={limit.on ? C.text : C.dim} bold>{`${limit.pct}%`}</Text>
+              </Box>
+              <Box flexShrink={0}>
+                <Button key="limit-up" plain dimColor={limit.pct >= LIMIT_MAX} label="›" onPress={() => changeLimit($, l => ({ ...l, pct: stepLimit(l.pct, 1) }))} />
+              </Box>
+            </Box>
+          </Box>
+          <Box width={W}>
+            <Text color={C.faint} wrap="wrap">
+              {`A fine turno, se il contesto ${CTX_ICON} ha superato la soglia, ALMods compatta la chat da solo, come /compact, prima della soglia automatica di Claude Code. ‹ › cambiano la soglia di 5 punti (da ${LIMIT_MIN}% a ${LIMIT_MAX}%); la scelta vale per tutte le sessioni.`}
             </Text>
           </Box>
         </Box>
@@ -1646,13 +1739,12 @@ export const register: Register = (on, options) => {
     const advising = isAdvising(a)
     const running = cards.filter(c => c.status === 'running')
     const showArchitect = a.consults.length > 0 || a.ids.length > 0
-    const motion = cfg.motion && hasRail
     // A panel with nothing to show yet takes no room: most sessions never spawn an agent.
     const isEmpty: Record<Panel, boolean> = {
       main: false,
       architect: !showArchitect,
       gate: g.recent.length === 0 && gateSummary(g).total === 0,
-      agents: cards.length === 0,
+      agents: cards.length === 0 || !!v.hideAgents,
       loops: lp.length === 0,
       receipt: !m.isRunning && !r,
       previews: pv.length === 0,
@@ -1662,39 +1754,18 @@ export const register: Register = (on, options) => {
     const panels = cfg.panels.filter(p => !isEmpty[p])
     const decider = m.mode === 'auto' ? 'classif.' : 'tu'
 
-    // A connector between panels: animated while its flow is live, a dim line otherwise.
-    const rail = (key: string, active: boolean, color: string, width: number, marks: number[] = [], isMerge = false) =>
-      motion ? (
-        <els.Client
-          key={key}
-          module="./rail.tsx"
-          width={width}
-          height={1}
-          props={{ active, width, color, dim: C.faint, marks, isMerge, mono }}
-        />
-      ) : (
-        <Text color={C.faint} {...(mono ? { mono: true } : {})}>
-          {'─'.repeat(Math.max(1, width))}
-        </Text>
-      )
-
-    // A box's own bottom border carries its flow: while it is live, packets run along the horizontal
-    // line, the corners left as they are. Inside the box an offset counts from within its border, so the run
-    // is laid over the box from a frame around it that has none: its last row is the border itself, and a
-    // cell in from each side leaves the corners. It takes no row of its own. Still, or with motion off, the
-    // border alone shows.
-    const borderRail = (key: string, active: boolean, color: string, base: string, w: number) =>
-      motion && active ? (
-        <Box key={`${key}-run`} position="absolute" bottom={0} left={1} right={1} height={1} overflow="hidden">
-          <els.Client
-            key={key}
-            module="./rail.tsx"
-            width={Math.max(1, w - 2)}
-            height={1}
-            props={{ active: true, width: Math.max(1, w - 2), color, dim: base, marks: [], isMerge: false, mono }}
-          />
-        </Box>
-      ) : null
+    // A box's activity in the inside top-right corner: a braille spinner turning while it works. The cell is
+    // kept when still, so the title row's text never moves as the spinner starts and stops. With motion
+    // off it stands on its first frame.
+    const spin = (key: string, active: boolean, color: string) => (
+      <Box key={`${key}-cell`} width={1} height={1} flexShrink={0}>
+        {!active ? null : hasSpin ? (
+          <els.Client key={key} module="./spinner.tsx" width={1} height={1} props={{ active: true, color }} />
+        ) : (
+          <Text color={color}>⠋</Text>
+        )}
+      </Box>
+    )
 
     // A start time of 0 is unknown (state saved before it was recorded): no clock, not decades.
     const clock = (key: string, since: number, endAt: number | null, color: string) =>
@@ -1838,7 +1909,9 @@ export const register: Register = (on, options) => {
       const cost = u.costUsd !== null ? fmtUsd(u.costUsd) : ''
       // The compaction count sits before the cost; its ~ says when it is estimated.
       const compact = u.compactions > 0 ? compactMark(u) : ''
-      const rightW = (compact ? cellWidth(compact) + (cost ? 2 : 0) : 0) + (cost ? cellWidth(cost) : 0)
+      // The compact button sits before the cost, after the compaction count; dim while a turn runs.
+      const COMPACT_LABEL = 'compatta'
+      const rightW = (compact ? cellWidth(compact) + 2 : 0) + cellWidth(COMPACT_LABEL) + 1 + (cost ? 2 + cellWidth(cost) : 0)
       const hint = compact ? compactHint(u) : ''
       const hintW = Math.min(inner, cellWidth(hint) + 2)
       return (
@@ -1847,8 +1920,9 @@ export const register: Register = (on, options) => {
             <Text color={C.main} bold wrap="truncate">
               PRINCIPALE · {modelName}
             </Text>
-            <Box flexShrink={0}>
-              <Text color={m.isRunning ? C.gate : C.warn}>{m.isRunning ? '● al lavoro' : '○ inattivo'}</Text>
+            <Box flexShrink={0} columnGap={1}>
+              <Text color={m.isRunning ? C.gate : C.warn}>{m.isRunning ? 'al lavoro' : '○ inattivo'}</Text>
+              {spin('spin-main', m.isRunning, C.main)}
             </Box>
           </Box>
           <Box width={inner} justifyContent="space-between">
@@ -1875,6 +1949,7 @@ export const register: Register = (on, options) => {
                     <Text color={C.amber}>{compact}</Text>
                   </Box>
                 ) : null}
+                <Button key="compact-now-btn" plain dimColor={m.isRunning} label={COMPACT_LABEL} onPress={() => compactNow($, m.isRunning)} />
                 {cost ? (
                   <Text color={C.text} bold>
                     {cost}
@@ -1907,32 +1982,39 @@ export const register: Register = (on, options) => {
                   await refreshPlans($).catch(() => undefined)
                 }}
               />
-              <Button key="open-sounds-btn" plain dimColor label="suoni" onPress={() => setPage('suoni')} />
+              <Button key="open-setup-btn" plain dimColor label="setup" onPress={() => setPage('setup')} />
             </Box>
           </Box>
           {/* Which side boxes show: hiding them leaves their rows to the agents. */}
-          {/* From 32 cells with its name in front; below 22 the names shorten. */}
           <Box key="main-panels-rule" width={inner} overflow="hidden">
-            {/* Cut like the rails between boxes: a row of dashes reads the same wherever it is cut. */}
+            {/* A row of dashes reads the same wherever it is cut. */}
             <Text color={C.faint} wrap="truncate-middle">
               {'─'.repeat(Math.max(1, inner))}
             </Text>
           </Box>
-          <Box key="main-panels" width={inner} columnGap={inner >= 22 ? 2 : 1} overflow="hidden">
-            {inner >= 32 ? <Text dimColor>pannelli</Text> : null}
+          {/* Its name in front from 42 cells; the full names from 32; below that they shorten. */}
+          <Box key="main-panels" width={inner} columnGap={inner >= 32 ? 2 : 1} overflow="hidden">
+            {inner >= 42 ? <Text dimColor>pannelli</Text> : null}
             <Button
               key="toggle-sessions-btn"
               plain
               dimColor={!!v.hideSessions}
-              label={`${v.hideSessions ? '□' : '■'} ${inner >= 22 ? 'sessioni' : 'sess.'}`}
+              label={`${v.hideSessions ? '□' : '■'} ${inner >= 32 ? 'sessioni' : 'sess.'}`}
               onPress={() => togglePanel($, 'hideSessions')}
             />
             <Button
               key="toggle-log-btn"
               plain
               dimColor={!!v.hideLog}
-              label={`${v.hideLog ? '□' : '■'} ${inner >= 22 ? 'registro' : 'reg.'}`}
+              label={`${v.hideLog ? '□' : '■'} ${inner >= 32 ? 'registro' : 'reg.'}`}
               onPress={() => togglePanel($, 'hideLog')}
+            />
+            <Button
+              key="toggle-agents-btn"
+              plain
+              dimColor={!!v.hideAgents}
+              label={`${v.hideAgents ? '□' : '■'} ${inner >= 32 ? 'agenti' : 'ag.'}`}
+              onPress={() => togglePanel($, 'hideAgents')}
             />
           </Box>
           {/* One filled row over the title, right above the count: no live counter redraws it, and its own
@@ -1968,13 +2050,14 @@ export const register: Register = (on, options) => {
             <Text color={C.arch} bold wrap="truncate">
               {cfg.architectLabel} · {advising ? 'in consulto' : 'reperibile'}
             </Text>
-            <Box flexShrink={0}>
+            <Box flexShrink={0} columnGap={1}>
               <Text>
                 <Text dimColor>consulti </Text>
                 <Text color={C.arch} bold>
                   {a.consults.length}
                 </Text>
               </Text>
+              {spin('spin-architect', advising, C.arch)}
             </Box>
           </Box>
           <Text color={C.arch} wrap="truncate-middle">
@@ -2080,8 +2163,9 @@ export const register: Register = (on, options) => {
             <Text color={C.gate} bold wrap="truncate">
               {cfg.gateLabel} · verifiche
             </Text>
-            <Box flexShrink={0}>
+            <Box flexShrink={0} columnGap={1}>
               <Text dimColor>{`${s.total} controlli`}</Text>
+              {spin('spin-gate', m.isRunning, C.main)}
             </Box>
           </Box>
           {strip.length === 0 ? <Text color={C.faint}>nessun controllo</Text> : markRow(strip.map(checkMark))}
@@ -2159,18 +2243,18 @@ export const register: Register = (on, options) => {
           <Text color={C.agent} bold wrap="truncate">
             {isNarrow ? `AGENTI · ${running.length}/${cards.length}` : `AGENTI · ${running.length} in corso · ${cards.length} totali`}
           </Text>
-          {cards.length > 0 ? (
-            <Box flexShrink={0} columnGap={1}>
-              {isScroll ? (
-                <Box key="agents-scroll" flexShrink={0} columnGap={1}>
-                  <Text color={C.faint}>{`${top + 1}-${top + rows}/${n}`}</Text>
-                  <Button key="agents-up" plain dimColor={top === 0} label="▲" onPress={scrollBy(-Math.max(1, rows - 1))} />
-                  <Button key="agents-down" plain dimColor={top + rows >= n} label="▼" onPress={scrollBy(Math.max(1, rows - 1))} />
-                </Box>
-              ) : null}
-              <Text color={C.faint}>{`1-${Math.min(useLanes ? rows : fit, 9)}${isNarrow || isScroll ? '' : ' espandi'}`}</Text>
-            </Box>
-          ) : null}
+          {/* Like the main and permissions boxes: the braille spinner in the inside top-right corner, turning while an agent runs. */}
+          <Box flexShrink={0} columnGap={1}>
+            {isScroll ? (
+              <Box key="agents-scroll" flexShrink={0} columnGap={1}>
+                <Text color={C.faint}>{`${top + 1}-${top + rows}/${n}`}</Text>
+                <Button key="agents-up" plain dimColor={top === 0} label="▲" onPress={scrollBy(-Math.max(1, rows - 1))} />
+                <Button key="agents-down" plain dimColor={top + rows >= n} label="▼" onPress={scrollBy(Math.max(1, rows - 1))} />
+              </Box>
+            ) : null}
+            {cards.length > 0 ? <Text color={C.faint}>{`1-${Math.min(useLanes ? rows : fit, 9)}${isNarrow || isScroll ? '' : ' espandi'}`}</Text> : null}
+            {spin('spin-agents', running.length > 0, C.agent)}
+          </Box>
         </Box>
       )
       if (cards.length === 0) {
@@ -2235,11 +2319,9 @@ export const register: Register = (on, options) => {
       }
       const shown = cards.slice(-fit)
       const cardW = Math.max(20, Math.floor((w - (shown.length - 1)) / shown.length))
-      const centers = shown.map((_, i) => i * (cardW + 1) + Math.floor(cardW / 2))
       return (
         <Box flexDirection="column" width={w}>
           {header}
-          {rail('fan-out', running.length > 0, C.agent, w, centers)}
           <Box columnGap={1}>
             {shown.map((c, i) => {
               const isViewed = viewed === c.id
@@ -2271,7 +2353,6 @@ export const register: Register = (on, options) => {
               )
             })}
           </Box>
-          {rail('merge', running.length > 0, C.agent, w, centers, true)}
         </Box>
       )
     }
@@ -2428,7 +2509,8 @@ export const register: Register = (on, options) => {
     const logMin = v.hideLog ? 0 : 8
     const laneRows = Math.max(3, (isWide ? bodyRows - 1 - headGap - sideRows : bodyRows - stackRows) - logMin - 4)
     const isLanes = cards.length > cardsFit((isWide ? colW : W) - 4, cfg.maxCards)
-    const used = stackRows + 1 + (isLanes ? 4 + Math.min(cards.length, laneRows) : 10) + 3
+    const agentRows = v.hideAgents || cards.length === 0 ? 0 : isLanes ? 4 + Math.min(cards.length, laneRows) : 10
+    const used = stackRows + 1 + agentRows + 3
     const nLog = logRows(bodyRows, used)
     const allLines = viewed ? lines.filter(l => l.agentId === viewed) : lines
     // In a terminal the log scrolls inside its box, newest on top, with the whole history kept; where the
@@ -2469,19 +2551,13 @@ export const register: Register = (on, options) => {
       </Box>
     )
 
-    const railed = (key: string, active: boolean, color: string, base: string, w: number, box: RenderChildren) => (
-      <Box key={`${key}-frame`} flexDirection="column" width={w}>
-        {box}
-        {borderRail(key, active, color, base, w)}
-      </Box>
-    )
     const draw = (p: Panel, w: number) =>
       p === 'main'
-        ? railed('border-main', m.isRunning, C.main, C.gate, w, mainPanel(w))
+        ? mainPanel(w)
         : p === 'architect'
-          ? railed('border-architect', advising, C.text, C.arch, w, architectPanel(w))
+          ? architectPanel(w)
           : p === 'gate'
-            ? railed('border-gate', m.isRunning, C.main, C.gate, w, gatePanel(w))
+            ? gatePanel(w)
             : p === 'agents'
               ? agentsPanel(w)
               : p === 'loops'
@@ -2494,7 +2570,7 @@ export const register: Register = (on, options) => {
                       ? sessionsPanel(w)
                       : logPanel(w)
 
-    // Panels stacked edge to edge: the flow runs along their bottom borders; the agents panel draws its own rails.
+    // Panels stacked edge to edge, no connectors between them.
     const column = (ps: Panel[], w: number) => (
       <Box flexDirection="column" width={w}>
         {ps.map(p => (
@@ -2508,7 +2584,7 @@ export const register: Register = (on, options) => {
 
     // Desktop draws the agents' time axis as SVG under the panels.
     const svgLanes =
-      e.surface !== 'terminal' && cards.length > 0
+      e.surface !== 'terminal' && cards.length > 0 && !v.hideAgents
         ? (() => {
             const { Svg } = $.ui.resolve(e)
             const rowH = 18
