@@ -392,6 +392,8 @@ export const ICON_7D = '📅'
 
 /** The icon drawn in place of the `ctx` label. */
 export const CTX_ICON = '🧠'
+/** The tokens an agent has written: its answer and its tool calls. */
+export const OUT_ICON = '📤'
 
 /**
  * A rate-limit window as an icon and what is left of its name: `five_hour` → 🕔, `seven_day` → 📅,

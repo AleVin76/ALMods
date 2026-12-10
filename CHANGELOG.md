@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.6
+- Agenti in un box con bordo, titolo `AGENTI` in maiuscolo.
+- Schede degli agenti: contesto `🧠` e token prodotti `📤` al posto di `ctx` e `out`, in due celle di tabella con i numeri allineati a destra; i passi restano nel dettaglio dell'agente.
+- Dettaglio di un agente (click su scheda o corsia, o `1`–`9`): anche lì le celle `🧠` │ `📤`.
+
 ## 0.2.5
 - Box principale: ultima riga `pannelli`, sotto una linea di separazione, con `■ sessioni` e `■ registro`, per spegnere e riaccendere i due box e dare le loro righe agli agenti; la scelta è memorizzata e vale anche nelle sessioni successive.
 - Agenti in corsie: tutti nell'elenco, che prende le righe libere e scorre (`▲`/`▼`, barra di scorrimento, rotellina col registro spento); niente più `+N precedenti`. Sotto le barre l'asse del tempo, dall'avvio del primo agente a ora.

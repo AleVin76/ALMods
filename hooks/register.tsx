@@ -81,6 +81,7 @@ import {
   stepLoop,
   BUCKET_IT,
   CTX_ICON,
+  OUT_ICON,
   MOMENT_IT,
   STATUS_IT,
   WHO_GATE,
@@ -2115,7 +2116,30 @@ export const register: Register = (on, options) => {
     const expandOnPress = (id: string) => () =>
       update($, view, x => ({ ...normalize(DEFAULT_VIEW, x), expanded: normalize(DEFAULT_VIEW, x).expanded === id ? null : id }))
 
-    const agentsPanel = (w: number) => {
+    // The agents in a box of their own, titled like the others; what it holds is drawn in its inside width.
+    const agentsPanel = (w: number) => (
+      <Box key="agents-box" flexDirection="column" borderStyle="round" borderColor={C.agent} paddingX={1} width={w}>
+        {agentsBody(w - 4)}
+      </Box>
+    )
+    // Context and output as two cells of a table: the icon on the left, the count on the right, a rule between.
+    const statCells = (c: AgentCard, iw: number, at = 'card') => {
+      const cellW = Math.floor((iw - 1) / 2)
+      const cell = (key: string, icon: string, value: number, pad: { paddingLeft?: number; paddingRight?: number }) => (
+        <Box key={key} width={cellW} flexShrink={0} justifyContent="space-between" overflow="hidden" {...pad}>
+          <Text>{icon}</Text>
+          <Text dimColor>{kTokens(value)}</Text>
+        </Box>
+      )
+      return (
+        <Box key={`${at}-stats-${c.id}`} width={iw}>
+          {cell(`${at}-ctx-${c.id}`, CTX_ICON, c.ctx, { paddingRight: 1 })}
+          <Text color={C.faint}>│</Text>
+          {cell(`${at}-out-${c.id}`, OUT_ICON, c.out, { paddingLeft: 1 })}
+        </Box>
+      )
+    }
+    const agentsBody = (w: number) => {
       // Cards need 20 columns each; when the pane can't hold the limit, lanes take over.
       const fit = cardsFit(w, cfg.maxCards)
       const useLanes = cards.length > fit
@@ -2132,8 +2156,8 @@ export const register: Register = (on, options) => {
         })
       const header = (
         <Box justifyContent="space-between" width={w}>
-          <Text bold wrap="truncate">
-            {isNarrow ? `agenti · ${running.length}/${cards.length}` : `agenti · ${running.length} in corso · ${cards.length} totali`}
+          <Text color={C.agent} bold wrap="truncate">
+            {isNarrow ? `AGENTI · ${running.length}/${cards.length}` : `AGENTI · ${running.length} in corso · ${cards.length} totali`}
           </Text>
           {cards.length > 0 ? (
             <Box flexShrink={0} columnGap={1}>
@@ -2236,9 +2260,7 @@ export const register: Register = (on, options) => {
                   <Text color={C.dim} wrap="truncate">
                     {sameModel ? c.type : `${c.type} · ${prettyModel(c.model)}`}
                   </Text>
-                  <Text dimColor wrap="truncate">
-                    {c.steps > 0 ? `ctx ${kTokens(c.ctx)} · out ${kTokens(c.out)} · ${c.steps} st` : 'avvio…'}
-                  </Text>
+                  {c.steps > 0 ? statCells(c, cardW - 4) : <Text dimColor>avvio…</Text>}
                   <Box columnGap={1}>
                     <Text color={c.lastStop === 'max_tokens' ? C.warn : statusColor(c)}>
                       {cardW >= 26 ? `${glyph(c)} ${c.lastStop === 'max_tokens' ? 'max_tokens' : STATUS_IT[c.status]}` : glyph(c)}
@@ -2262,6 +2284,8 @@ export const register: Register = (on, options) => {
             {expandedCard.description || expandedCard.type}
           </Text>
           <Text dimColor wrap="truncate">{`${expandedCard.type} · ${prettyModel(expandedCard.model)} · ${STATUS_IT[expandedCard.status]} · ${expandedCard.steps} passi`}</Text>
+          {/* The same two cells as on a card, no wider than a few cards' worth so the counts stay by their icons. */}
+          {expandedCard.steps > 0 ? statCells(expandedCard, Math.min(w - 4, 33), 'expanded') : null}
           {expandedCard.tools.length === 0 ? <Text color={C.faint}>nessuna chiamata</Text> : null}
           {expandedCard.tools.map(n => (
             <Text color={n.isError ? C.warn : C.text} wrap="truncate">
@@ -2399,11 +2423,12 @@ export const register: Register = (on, options) => {
     // the architect, the gate.
     const stackRows = 1 + headGap + 8 + (showArchitect ? 6 : 0) + 6 + (v.gateOpen ? 5 : 0) + sideRows
     // The agents take what is left once the log keeps its 4 lines (its gap, frame and title are 4 more);
-    // side by side they share their column only with the boxes under them.
+    // side by side they share their column only with the boxes under them. Their box's frame, title and
+    // time axis take 4 rows.
     const logMin = v.hideLog ? 0 : 8
-    const laneRows = Math.max(3, (isWide ? bodyRows - 1 - headGap - sideRows : bodyRows - stackRows) - logMin - 2)
-    const isLanes = cards.length > cardsFit(isWide ? colW : W, cfg.maxCards)
-    const used = stackRows + 1 + (isLanes ? 2 + Math.min(cards.length, laneRows) : 8) + 3
+    const laneRows = Math.max(3, (isWide ? bodyRows - 1 - headGap - sideRows : bodyRows - stackRows) - logMin - 4)
+    const isLanes = cards.length > cardsFit((isWide ? colW : W) - 4, cfg.maxCards)
+    const used = stackRows + 1 + (isLanes ? 4 + Math.min(cards.length, laneRows) : 10) + 3
     const nLog = logRows(bodyRows, used)
     const allLines = viewed ? lines.filter(l => l.agentId === viewed) : lines
     // In a terminal the log scrolls inside its box, newest on top, with the whole history kept; where the

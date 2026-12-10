@@ -135,10 +135,11 @@ sempre mascherate (`•••`).
 
 ## Agenti
 
-I subagenti avviati dalla sessione.
+I subagenti avviati dalla sessione, in un box con il bordo nel colore degli agenti e il titolo
+`AGENTI · 2 in corso · 5 totali`.
 
 - **Schede** (fino a `maxCards`, per default 3): il compito, il tipo e il modello se diverso dal
-  principale, `ctx` (contesto dell'ultima richiesta) · `out` (token prodotti) · `st` (passi), lo stato
+  principale, una riga a due celle, `🧠` (contesto dell'ultima richiesta, come nel box principale) │ `📤` (token prodotti), con i numeri allineati a destra (i passi sono nel dettaglio dell'agente), lo stato
   (`◐ in corso`, `✓ finito`, `✗ fallito`, `fermato`) e da quanto tempo gira. Bordo rosso se ha
   esaurito i token di risposta (`max_tokens`).
 - **Corsie**: con più agenti delle schede, ognuno diventa una riga con una barra su un unico asse
@@ -149,7 +150,8 @@ I subagenti avviati dalla sessione.
 - Le corsie prendono tutte le righe lasciate dagli altri box. Se gli agenti sono di più, l'elenco
   **scorre**: `▲` `▼` nell'intestazione (con `3-12/20`, le righe visibili), barra di scorrimento a
   destra; con il registro spento anche la rotellina. Finché non scorri resta sugli agenti più recenti.
-- Tasti **`1`–`9`**: espandono un agente con il compito completo, le ultime 3 chiamate di tool e
+- Tasti **`1`–`9`** (o un click su scheda o corsia): espandono un agente con il compito completo, tipo,
+  modello, stato e passi, le due celle `🧠` │ `📤` come sulla scheda, le ultime 3 chiamate di tool e
   l'inizio della risposta.
 - Mentre guardi la trascrizione di un agente, la sua scheda ha il bordo doppio e il registro mostra
   solo le sue righe.
@@ -354,7 +356,7 @@ In `/config`, o in `settings.json` sotto `pluginConfigs["<id>"].options`, dove `
 - **Compattazioni stimate** (`🗜️ ~`): dove Claude Code non passa l'evento di compattazione alla mod
   (login Team/Enterprise o impostazioni gestite), una richiesta che trova il contesto svuotato dopo una
   risposta conta come compattazione. Anche un rewind al primo prompt si legge così.
-- **Contesto di un agente** (`ctx`): l'intero input dell'ultima richiesta, non un costo.
+- **Contesto di un agente** (`🧠`; `ctx` nel riepilogo compatto sopra il prompt): l'intero input dell'ultima richiesta, non un costo.
 - **`ttft`**: misurato dalla mod, include gli altri plugin e la rete.
 - **Cache**: calcolata dall'ora dell'ultima risposta e dalla durata risolta; Claude Code non la espone
   direttamente.
