@@ -13,6 +13,7 @@ in italiano e personalizzato.
 - [Architetto](#architetto)
 - [Permessi](#permessi)
 - [Agenti](#agenti)
+- [Task in background](#task-in-background)
 - [Altri cicli](#altri-cicli)
 - [Turno](#turno)
 - [Anteprime](#anteprime)
@@ -45,11 +46,13 @@ In cima: `ALMODS · OPUS 5.5 AL LAVORO` (o `INATTIVO`) e, se c'è un architetto,
 o `REPERIBILE`. Ogni ruolo ha il suo colore, preso dal tema: il titolo e il bordo dei box usano
 quello del modello principale, degli agenti, dei permessi o dell'architetto.
 
+I tasti si riconoscono dalla sottolineatura (`esplora`, `piani`, `setup`, `compatta`…); le celle dei pannelli e dei permessi sono tasti per intero.
+
 I pannelli senza nulla da mostrare non occupano spazio: in una sessione senza subagenti vedi solo il box
 principale, le sessioni e il registro. I box stanno uno sotto l'altro, senza linee di collegamento: il
 lavoro in corso si vede dall'indicatore braille `⠹` che gira nell'angolo interno in alto a destra
 (principale e permessi mentre il modello lavora, agenti mentre un agente è in corso, architetto mentre è in consulto). SESSIONI, REGISTRO SESSIONE e AGENTI si spengono dalla
-riga `pannelli` del box principale.
+riga dei pannelli del box principale.
 
 ## Box principale
 
@@ -61,7 +64,7 @@ riga `pannelli` del box principale.
 │ 🕔 ▰▰▰▱▱▱▱▱ 19% 14:30 (3:10:00)  📅 ▰▱▱▱ 3% 12/12 09:00 (4g 2:00:00) │
 │ ultima req  ttft 0.8s                  esplora  piani  setup │
 │ ──────────────────────────────────────────────────────── │
-│ pannelli  ■ sessioni  ■ registro  ■ agenti               │
+│  agenti      │  task       │  sessioni   │  registro    │
 ╰──────────────────────────────────────────────────────────╯
 ```
 
@@ -74,7 +77,7 @@ riga `pannelli` del box principale.
 | **req** | le richieste al modello del ciclo principale |
 | **compatta** | compatta subito la chat, come `/compact`, senza aspettare la soglia automatica. Funziona tra un turno e l'altro: mentre il modello lavora è attenuato e premendolo compare un avviso |
 | **Costo** (a destra) | la spesa stimata della sessione, se il piano la riporta |
-| **pannelli** | `■ sessioni`, `■ registro` e `■ agenti` accendono e spengono i box SESSIONI, REGISTRO SESSIONE e AGENTI (`□` = spento): le righe liberate vanno agli altri box (quelle di sessioni e registro agli agenti); la scelta resta anche nelle sessioni successive |
+| **pannelli** | una cella per box, nell'ordine in cui i box stanno nel pannello: `agenti`, `task`, `sessioni`, `registro`. L'intera cella è il tasto e accende o spegne il box AGENTI, TASK IN BACKGROUND, SESSIONI o REGISTRO SESSIONE: acceso, la cella è tutta evidenziata; spento, è semplice e attenuata: le righe liberate vanno agli altri box (quelle di sessioni e registro agli agenti); la scelta resta anche nelle sessioni successive. Con AGENTI o TASK spento e del lavoro in corso, a destra della sua cella gira l'indicatore braille. Sotto le 44 colonne le celle vanno su due righe da due, e i nomi si accorciano se serve (`sess.`, `reg.`, `ag.`, `bg.`) |
 | **ultima req** | `ttft`: quanto ha impiegato l'ultima richiesta a dare il primo pezzo di risposta |
 
 ### I quattro contatori
@@ -130,7 +133,7 @@ Ogni verifica di permesso su una chiamata di tool è un quadratino:
 Sotto: i totali (`12 consentiti · 3 tu · 0 negati`) e una tabella con una cella per famiglia di tool:
 **file** (lettura, scrittura, ricerca), **shell** (Bash, PowerShell), **altro**, ciascuna con il nome a
 sinistra e il numero di verifiche allineato a destra (sotto le 39 colonne una riga per famiglia). Mentre il
-modello lavora, nell'angolo in alto a destra gira l'indicatore braille, come nel box principale. Premendole (o con i tasti `f`,
+modello lavora, nell'angolo in alto a destra gira l'indicatore braille, come nel box principale. Ogni cella intera è un tasto: premendola in un punto qualsiasi (o con i tasti `f`,
 `s`, `a`) si aprono le ultime 5 verifiche di quella famiglia con il loro esito, e la sua cella si evidenzia. Le credenziali sono
 sempre mascherate (`•••`).
 
@@ -158,6 +161,29 @@ animate sopra e sotto le schede).
   l'inizio della risposta.
 - Mentre guardi la trascrizione di un agente, la sua scheda ha il bordo doppio e il registro mostra
   solo le sue righe.
+
+## Task in background
+
+Il lavoro che la conversazione principale lascia girare in background, in un box con il titolo
+`TASK IN BACKGROUND · 1 in corso` e l'indicatore braille nell'angolo mentre almeno uno è in corso:
+
+```
+╭──────────────────────────────────────────────────────────╮
+│ TASK IN BACKGROUND · 1 in corso                        ⠹ │
+│ ◐ sh  Avvia il server di sviluppo                  4m12s │
+│ ✓ mon Attende la fine della build                  1m03s │
+╰──────────────────────────────────────────────────────────╯
+```
+
+- **Cosa compare**: i comandi shell mandati in background (`sh`, Bash o PowerShell con
+  `run_in_background` o `ctrl+b`), i monitor (`mon`) e i workflow (`wf`). I subagenti in background
+  restano nel box AGENTI.
+- **Righe**: prima quelli in corso, poi gli ultimi finiti, al massimo 6. `◐` in corso, `✓` finito,
+  `✗` fallito, `■` fermato; a destra da quanto gira, o quanto è durato.
+- **Fine**: arriva con la notifica che Claude Code manda quando il task termina, o quando viene fermato
+  (`TaskStop`).
+- Il box compare solo quando c'è almeno un task. Si spegne con la cella `task` nella riga dei pannelli: spento,
+  mentre un task gira, l'indicatore braille gira a destra della cella.
 
 ## Altri cicli
 
@@ -190,7 +216,7 @@ Il registro segna ogni pubblicazione come `anteprima · titolo`.
 ## Sessioni
 
 Le altre sessioni salvate dello stesso progetto, dalla più recente (fino a 5 nel pannello, 8 nel
-comando). Il box si spegne con `■ sessioni` nella riga `pannelli` del box principale; la scelta resta
+comando). Il box si spegne con la cella `sessioni` nella riga dei pannelli del box principale; la scelta resta
 nelle sessioni successive.
 
 | Elemento | Significato |
@@ -212,7 +238,7 @@ scorre dentro il suo box: rotella o frecce con il pannello selezionato; sotto il
 quante righe restano. Se gli altri box lasciano meno di 4 righe, o in un'app grafica, mostra le ultime
 righe che ci stanno (da 4 a 8), come prima.
 
-Il box si spegne con `■ registro` nella riga `pannelli` del box principale (la scelta resta nelle sessioni
+Il box si spegne con la cella `registro` nella riga dei pannelli del box principale (la scelta resta nelle sessioni
 successive): le sue righe vanno agli agenti, e la rotellina fa scorrere l'elenco degli agenti.
 
 ## Piani
@@ -357,7 +383,7 @@ In `/config`, o in `settings.json` sotto `pluginConfigs["<id>"].options`, dove `
 | Opzione | Default | Significato |
 | --- | --- | --- |
 | `openOnStart` | `true` | apre il pannello all'avvio |
-| `panels` | `main,architect,gate,agents,loops,receipt,sessions,log` | pannelli visibili, in ordine |
+| `panels` | `main,architect,gate,agents,tasks,loops,receipt,previews,sessions,log` | pannelli visibili, in ordine (un elenco senza `tasks` lo riceve dopo `agents`) |
 | `layout` | `auto` | `mini`, `compact`, `wide` o `auto` |
 | `maxCards` | `3` | schede affiancate prima delle corsie (1–6) |
 | `paneColumns` | `66` | larghezza richiesta dal pannello agganciato (almeno 40) |

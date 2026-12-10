@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderChildren } from 'claude-code'
 
 import type { PlanInfo, PlanItem, TouchedFile } from '../types'
-import type { AgentCard, Architect, Bucket, Check, Gate, Layout, LogLine, Loop, Main, Preview, Roster, SavedSession, SoundPrefs, Turn, Usage, View } from '../types'
+import type { AgentCard, Architect, BgTask, Bucket, Check, Gate, Layout, LogLine, Loop, Main, Preview, Roster, SavedSession, SoundPrefs, Turn, Usage, View } from '../types'
 import type { ContextLimit } from './core'
 import {
   DEFAULT_ARCHITECT,
@@ -144,6 +144,10 @@ import {
   isRunnableFile,
   relUnder,
   extTag,
+  addTask,
+  endTask,
+  normalizeTask,
+  taskNotices,
   toggleOpen,
   treeKey,
   walkTree,
@@ -165,6 +169,7 @@ const architect = atom({ plugin: 'almods', key: 'architect' } as const, DEFAULT_
 const gate = atom({ plugin: 'almods', key: 'gate' } as const, DEFAULT_GATE)
 const agents = atom({ plugin: 'almods', key: 'agents' } as const, [])
 const loops = atom({ plugin: 'almods', key: 'loops' } as const, [])
+const bgTasks = atom({ plugin: 'almods', key: 'bgTasks' } as const, [])
 const log = atom({ plugin: 'almods', key: 'log' } as const, [])
 const turn = atom({ plugin: 'almods', key: 'turn' } as const, DEFAULT_TURN)
 const receipt = atom({ plugin: 'almods', key: 'receipt' } as const, null)
@@ -200,6 +205,40 @@ async function getCards($: EngineInterface): Promise<AgentCard[]> {
 }
 async function getLoops($: EngineInterface): Promise<Loop[]> {
   return listOf<Loop>(await read($, loops))
+}
+async function getTasks($: EngineInterface): Promise<BgTask[]> {
+  return listOf<unknown>(await read($, bgTasks))
+    .map(normalizeTask)
+    .filter((t): t is BgTask => t !== null)
+}
+/** A background task's end, heard from a notification or a stop: its row turns from running to how it ended. */
+async function noteTaskEnd($: EngineInterface, id: string, status: string) {
+  const list = await getTasks($)
+  if (!list.some(t => t.id === id && t.status === 'running')) return
+  const at = await $.clock.now()
+  await update($, bgTasks, x => endTask(listOf<unknown>(x).map(normalizeTask).filter((t): t is BgTask => t !== null), id, status, at))
+}
+/** A main-conversation call that left work running in the background, or stopped some. */
+async function noteTaskCall($: EngineInterface, tool: string, input: Record<string, unknown>, result: unknown) {
+  const r = (typeof result === 'object' && result !== null ? result : {}) as Record<string, unknown>
+  const str = (v: unknown) => (typeof v === 'string' ? v : '')
+  if (tool === 'TaskStop' || tool === 'KillShell') {
+    const id = str(input.task_id) || str(input.shell_id)
+    if (id) await noteTaskEnd($, id, 'killed')
+    return
+  }
+  const found: Omit<BgTask, 'startedAt' | 'endedAt' | 'status'> | null =
+    (tool === 'Bash' || tool === 'PowerShell') && str(r.backgroundTaskId)
+      ? { id: str(r.backgroundTaskId), kind: 'shell', label: str(input.description) || str(input.command) }
+      : tool === 'Monitor' && str(r.taskId)
+        ? { id: str(r.taskId), kind: 'monitor', label: str(input.description) || str(input.command) }
+        : tool === 'Workflow' && str(r.taskId)
+          ? { id: str(r.taskId), kind: 'workflow', label: str(r.workflowName) || str(input.name) || 'workflow' }
+          : null
+  if (!found) return
+  const at = await $.clock.now()
+  const task: BgTask = { ...found, label: shorten(stripControl(redact(found.label)).replace(/\s+/g, ' ').trim(), 200), startedAt: at, endedAt: null, status: 'running' }
+  await update($, bgTasks, x => addTask(listOf<unknown>(x).map(normalizeTask).filter((t): t is BgTask => t !== null), task))
 }
 async function getLog($: EngineInterface): Promise<LogLine[]> {
   return normalizeLog(await read($, log))
@@ -425,22 +464,25 @@ async function cue($: EngineInterface, key: SoundKey) {
 /** Key of the sessions and log boxes' on/off choice in the mod's own store, which every session reads. */
 const PANELS_KEY = 'pannelli'
 
+/** Rows of the background-tasks box: the running ones first, then the latest ended. */
+const TASK_ROWS = 6
+
 /** The stored choice into this session's view: a box switched off stays off in the next session. */
 async function loadPanels($: EngineInterface) {
   const stored = await $.store.get(PANELS_KEY).catch(() => undefined)
-  const p = typeof stored === 'object' && stored !== null ? (stored as { hideSessions?: unknown; hideLog?: unknown; hideAgents?: unknown }) : {}
-  await update($, view, x => ({ ...normalize(DEFAULT_VIEW, x), hideSessions: p.hideSessions === true, hideLog: p.hideLog === true, hideAgents: p.hideAgents === true }))
+  const p = typeof stored === 'object' && stored !== null ? (stored as { hideSessions?: unknown; hideLog?: unknown; hideAgents?: unknown; hideTasks?: unknown }) : {}
+  await update($, view, x => ({ ...normalize(DEFAULT_VIEW, x), hideSessions: p.hideSessions === true, hideLog: p.hideLog === true, hideAgents: p.hideAgents === true, hideTasks: p.hideTasks === true }))
 }
 
 /** Switches one box: this session's view now, the store for every later session. */
-async function togglePanel($: EngineInterface, which: 'hideSessions' | 'hideLog' | 'hideAgents') {
+async function togglePanel($: EngineInterface, which: 'hideSessions' | 'hideLog' | 'hideAgents' | 'hideTasks') {
   let next = normalize(DEFAULT_VIEW, undefined)
   await update($, view, x => {
     const y = normalize(DEFAULT_VIEW, x)
     next = { ...y, [which]: !y[which] }
     return next
   })
-  await $.store.set(PANELS_KEY, { hideSessions: next.hideSessions === true, hideLog: next.hideLog === true, hideAgents: next.hideAgents === true }).catch(() => undefined)
+  await $.store.set(PANELS_KEY, { hideSessions: next.hideSessions === true, hideLog: next.hideLog === true, hideAgents: next.hideAgents === true, hideTasks: next.hideTasks === true }).catch(() => undefined)
 }
 
 // ---------------------------------------------------------------- early compaction
@@ -718,6 +760,10 @@ let exploreDrawn: ExploreDrawn | null = null
  * (with the session log hidden nothing else in the pane scrolls). Null when no lane window is drawn.
  */
 let agentsDrawn: { n: number; rows: number; wheel: boolean } | null = null
+/** The permissions families' keys: their Italian initials. */
+const GATE_KEYS: Record<string, Bucket> = { f: 'file', s: 'shell', a: 'other' }
+/** Whether the last drawing held the permissions table: its keys f, s and a then open a family. */
+let gateDrawn = false
 
 async function tryOpenPath($: EngineInterface, path: string, isDir: boolean) {
   try {
@@ -882,6 +928,15 @@ export const register: Register = (on, options) => {
       })
     }
     return offered
+  })
+
+  // A background task's end reaches the conversation as a <task-notification> prompt, starting a turn or
+  // delivered into a running one: either way it passes here first.
+  on('prompt.submit', async ($, e, next) => {
+    if (typeof e.text === 'string' && e.text.includes('<task-notification>')) {
+      for (const n of taskNotices(e.text)) await noteTaskEnd($, n.id, n.status)
+    }
+    return next(e)
   })
 
   on('turn.start', async ($, e, next) => {
@@ -1081,6 +1136,8 @@ export const register: Register = (on, options) => {
       return ran
     }
     const hasFailed = didRun && ran.isError === true
+    // The main conversation's background work: a shell sent to the background, a monitor, a workflow.
+    if (didRun && !hasFailed && !e.agentId) await noteTaskCall($, String(e.tool), e as unknown as Record<string, unknown>, ran.result)
     // The explorer lists the files the agent wrote this session, newest first.
     if (didRun && !hasFailed && EDIT_TOOLS.has(e.tool)) {
       const fp = (e as unknown as { file_path?: unknown; notebook_path?: unknown }).file_path ?? (e as unknown as { notebook_path?: unknown }).notebook_path
@@ -1265,6 +1322,12 @@ export const register: Register = (on, options) => {
     // The key must be answered within 50 ms, `$` calls included, or it goes on to the host, whose arrows then
     // move the focus out of the pane. So the answer comes from what was drawn, at once; the write follows unawaited
     // (opening a folder redraws after reading it from disk, which can take longer than that).
+    // The permissions families by their initials, as hotkeys would, without the `f:` drawn before each cell.
+    const fam = GATE_KEYS[e.key]
+    if (gateDrawn && fam && !e.ctrl && !e.meta) {
+      void update($, view, x => ({ ...normalize(DEFAULT_VIEW, x), gateOpen: normalize(DEFAULT_VIEW, x).gateOpen === fam ? null : fam })).catch(() => {})
+      return {}
+    }
     const d = exploreDrawn
     if (!d || e.ctrl || e.meta) return next(e)
     const write = (fn: (v: View) => View) => void update($, view, x => fn(normalize(DEFAULT_VIEW, x))).catch(() => {})
@@ -1332,12 +1395,27 @@ export const register: Register = (on, options) => {
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const els = $.ui.resolve(e)
-    const { Box, Text, Button, Link } = els
+    const { Box, Text, Link } = els
+    // Every key reads as one: its label underlined. A Button with children of its own underlines them there.
+    const Button = (p: Parameters<typeof els.Button>[0]) => {
+      const kids = (p as { children?: unknown }).children
+      const hasKids = Array.isArray(kids) ? kids.length > 0 : kids != null
+      return hasKids || p.label === undefined ? (
+        <els.Button {...p}>{kids as RenderChildren}</els.Button>
+      ) : (
+        <els.Button {...p}>
+          <Text underline {...(p.dimColor ? { dimColor: true } : {})}>
+            {p.label}
+          </Text>
+        </els.Button>
+      )
+    }
     agentsDrawn = null
+    gateDrawn = false
     const hasClient = 'Client' in els
     const hasClock = hasClient && !faulted.has(faultKey(e.surface, 'elapsed.tsx'))
     const hasSpin = hasClient && cfg.motion && !faulted.has(faultKey(e.surface, 'spinner.tsx'))
-    const [m, u, a, g, cards, lp, lines, t, r, v, now, ss, pv, pvAuto] = await Promise.all([
+    const [m, u, a, g, cards, lp, lines, t, r, v, now, ss, pv, pvAuto, tk] = await Promise.all([
       getMain($),
       getUsage($),
       getArchitect($),
@@ -1352,6 +1430,7 @@ export const register: Register = (on, options) => {
       getSessions($),
       getPreviews($),
       read($, previewAuto),
+      getTasks($),
     ])
     // The body's own width, down to the narrowest dock Claude Code seats (24): a wider drawing is cut off at the frame.
     const W = Math.max(24, e.props.bodyColumns)
@@ -1745,6 +1824,7 @@ export const register: Register = (on, options) => {
       architect: !showArchitect,
       gate: g.recent.length === 0 && gateSummary(g).total === 0,
       agents: cards.length === 0 || !!v.hideAgents,
+      tasks: tk.length === 0 || !!v.hideTasks,
       loops: lp.length === 0,
       receipt: !m.isRunning && !r,
       previews: pv.length === 0,
@@ -1992,31 +2072,76 @@ export const register: Register = (on, options) => {
               {'─'.repeat(Math.max(1, inner))}
             </Text>
           </Box>
-          {/* Its name in front from 42 cells; the full names from 32; below that they shorten. */}
-          <Box key="main-panels" width={inner} columnGap={inner >= 32 ? 2 : 1} overflow="hidden">
-            {inner >= 42 ? <Text dimColor>pannelli</Text> : null}
-            <Button
-              key="toggle-sessions-btn"
-              plain
-              dimColor={!!v.hideSessions}
-              label={`${v.hideSessions ? '□' : '■'} ${inner >= 32 ? 'sessioni' : 'sess.'}`}
-              onPress={() => togglePanel($, 'hideSessions')}
-            />
-            <Button
-              key="toggle-log-btn"
-              plain
-              dimColor={!!v.hideLog}
-              label={`${v.hideLog ? '□' : '■'} ${inner >= 32 ? 'registro' : 'reg.'}`}
-              onPress={() => togglePanel($, 'hideLog')}
-            />
-            <Button
-              key="toggle-agents-btn"
-              plain
-              dimColor={!!v.hideAgents}
-              label={`${v.hideAgents ? '□' : '■'} ${inner >= 32 ? 'agenti' : 'ag.'}`}
-              onPress={() => togglePanel($, 'hideAgents')}
-            />
-          </Box>
+          {/* The panels row: a cell per box sharing the width, the whole cell its key, as the permissions
+              table's. Four in a row from 40 cells, two rows of two below. A box switched off while its work
+              runs turns its spinner at the right of its cell. */}
+          {(() => {
+            type Which = 'hideSessions' | 'hideLog' | 'hideAgents' | 'hideTasks'
+            const defs: { key: string; which: Which; names: string[]; busy?: { on: boolean; color: string } }[] = [
+              { key: 'sessions', which: 'hideSessions', names: ['sessioni', 'sess.', 'ses'] },
+              { key: 'log', which: 'hideLog', names: ['registro', 'reg.', 'reg'] },
+              { key: 'agents', which: 'hideAgents', names: ['agenti', 'ag.', 'ag'], busy: { on: running.length > 0, color: C.agent } },
+              { key: 'tasks', which: 'hideTasks', names: ['task', 'bg.', 'bg'], busy: { on: runningTasks.length > 0, color: C.main } },
+            ]
+            // In the order the boxes stand in the pane.
+            const at = (k: string) => {
+              const n = cfg.panels.indexOf(k as Panel)
+              return n < 0 ? cfg.panels.length : n
+            }
+            defs.sort((a, b) => at(a.key) - at(b.key))
+            const perRow = inner >= 40 ? 4 : 2
+            const base = Math.floor(inner / perRow)
+            const cell = (d: (typeof defs)[number], i: number) => {
+              const col = i % perRow
+              const hasSep = col > 0
+              // The last cell of a row takes what the division leaves.
+              const w = base + (col === perRow - 1 ? inner - base * perRow : 0)
+              const off = !!v[d.which]
+              const spinning = !!d.busy && off && d.busy.on
+              const room = w - (hasSep ? 1 : 0) - 2 - (spinning ? 2 : 0)
+              const label = d.names.find(n => cellWidth(n) <= room) ?? d.names[d.names.length - 1]!
+              return (
+                <Box key={`toggle-${d.key}`} width={w} flexShrink={0}>
+                  {hasSep ? <Text color={C.faint}>│</Text> : null}
+                  <Button key={`toggle-${d.key}-btn`} plain label={label} onPress={() => togglePanel($, d.which)}>
+                    {/* A box shown fills its whole cell, as an open permissions family does; one switched off is plain and dim. */}
+                    <Box
+                      key={`toggle-${d.key}-box`}
+                      width={w - (hasSep ? 1 : 0) - (spinning ? 2 : 0)}
+                      paddingX={1}
+                      overflow="hidden"
+                      {...(off ? {} : { backgroundColor: C.main })}
+                    >
+                      <Text underline wrap="truncate" {...(off ? { color: C.faint } : { color: 'inverseText', bold: true })}>
+                        {label}
+                      </Text>
+                    </Box>
+                  </Button>
+                  {/* A Button holds no live drawing: the spinner sits beside it, at the cell's right. */}
+                  {spinning && d.busy ? (
+                    <Box key={`toggle-${d.key}-spin`} width={2} flexShrink={0}>
+                      {spin(`spin-${d.key}-off`, true, d.busy.color)}
+                    </Box>
+                  ) : null}
+                </Box>
+              )
+            }
+            const cells = defs.map(cell)
+            return perRow === 4 ? (
+              <Box key="main-panels" width={inner}>
+                {cells}
+              </Box>
+            ) : (
+              <Box key="main-panels" flexDirection="column" width={inner}>
+                <Box key="main-panels-a" width={inner}>
+                  {cells.slice(0, 2)}
+                </Box>
+                <Box key="main-panels-b" width={inner}>
+                  {cells.slice(2)}
+                </Box>
+              </Box>
+            )
+          })()}
           {/* One filled row over the title, right above the count: no live counter redraws it, and its own
               background hides what is under it. Last, so it paints over what comes before it. */}
           {compact ? (
@@ -2117,24 +2242,31 @@ export const register: Register = (on, options) => {
         return (
           <Box key={`gate-cell-${b}`} width={cellW} flexShrink={0}>
             {isRow && i > 0 ? <Text color={C.faint}>│</Text> : null}
-            <Box flexGrow={1} justifyContent="space-between" paddingX={1} overflow="hidden" {...(isOpen ? { backgroundColor: C.gate } : {})}>
-              <Button
-                key={`gate-${b}`}
-                plain
-                hotkey={BUCKET_IT[b][0]}
-                label={`${BUCKET_IT[b]}${isOpen ? ' ▾' : ''}`}
-                onPress={() => update($, view, x => ({ ...normalize(DEFAULT_VIEW, x), gateOpen: normalize(DEFAULT_VIEW, x).gateOpen === b ? null : b }))}
+            {/* The whole cell is the key: a press anywhere on it opens or closes the family. */}
+            <Button
+              key={`gate-${b}`}
+              plain
+              label={`${BUCKET_IT[b]}${isOpen ? ' ▾' : ''}`}
+              onPress={() => update($, view, x => ({ ...normalize(DEFAULT_VIEW, x), gateOpen: normalize(DEFAULT_VIEW, x).gateOpen === b ? null : b }))}
+            >
+              <Box
+                key={`gate-box-${b}`}
+                width={cellW - (isRow && i > 0 ? 1 : 0)}
+                justifyContent="space-between"
+                paddingX={1}
+                overflow="hidden"
+                {...(isOpen ? { backgroundColor: C.gate } : {})}
               >
-                <Text color={ink} bold={isOpen}>
+                <Text color={ink} bold={isOpen} underline>
                   {`${BUCKET_IT[b]}${isOpen ? ' ▾' : ''}`}
                 </Text>
-              </Button>
-              <Box flexShrink={0}>
-                <Text color={ink} bold={n > 0 || isOpen}>
-                  {String(n)}
-                </Text>
+                <Box flexShrink={0}>
+                  <Text color={ink} bold={n > 0 || isOpen}>
+                    {String(n)}
+                  </Text>
+                </Box>
               </Box>
-            </Box>
+            </Button>
           </Box>
         )
       })
@@ -2145,6 +2277,7 @@ export const register: Register = (on, options) => {
       )
     }
     const gatePanel = (w: number) => {
+      gateDrawn = true
       const strip = g.recent.slice(-Math.max(8, marksIn(w - 4, isTerminal)))
       const open = v.gateOpen
       // The totals in words where they all fit, in numbers alone where they don't: the colours say which is which.
@@ -2381,6 +2514,44 @@ export const register: Register = (on, options) => {
         </Box>
       ) : null
 
+    // ---- background tasks: shells sent to the background, monitors, workflows
+    const runningTasks = tk.filter(x => x.status === 'running')
+    const tasksPanel = (w: number) => {
+      const iw = w - 4
+      // The running ones first, then the latest that ended; no more than TASK_ROWS.
+      const shown = [...runningTasks, ...tk.filter(x => x.status !== 'running').reverse()].slice(0, TASK_ROWS)
+      const kindTag = (x: BgTask) => (x.kind === 'shell' ? 'sh' : x.kind === 'monitor' ? 'mon' : 'wf')
+      const mark = (x: BgTask) =>
+        x.status === 'running' ? { g: '◐', c: C.main } : x.status === 'completed' ? { g: '✓', c: C.gate } : x.status === 'killed' ? { g: '■', c: C.dim } : { g: '✗', c: C.warn }
+      return (
+        <Box key="tasks-box" flexDirection="column" borderStyle="round" borderColor={C.main} borderDimColor={runningTasks.length === 0} paddingX={1} width={w}>
+          <Box justifyContent="space-between" width={iw}>
+            <Text color={C.main} bold wrap="truncate">
+              {iw < 36 ? `TASK · ${runningTasks.length}/${tk.length}` : `TASK IN BACKGROUND · ${runningTasks.length} in corso`}
+            </Text>
+            <Box flexShrink={0}>{spin('spin-tasks', runningTasks.length > 0, C.main)}</Box>
+          </Box>
+          {shown.map(x => {
+            const mk = mark(x)
+            return (
+              <Box key={`task-${x.id}`} columnGap={1} width={iw} overflow="hidden">
+                <Text color={mk.c}>{mk.g}</Text>
+                <Box width={3} flexShrink={0}>
+                  <Text color={C.faint}>{kindTag(x)}</Text>
+                </Box>
+                <Box flexGrow={1} flexShrink={1} overflow="hidden">
+                  <Text color={x.status === 'running' ? C.text : C.dim} wrap="truncate">
+                    {x.label || x.id}
+                  </Text>
+                </Box>
+                <Box flexShrink={0}>{clock(`task-clock-${x.id}`, x.startedAt, x.endedAt, C.dim)}</Box>
+              </Box>
+            )
+          })}
+        </Box>
+      )
+    }
+
     // ---- other loops (workflow agents, forks): ids that match no card
     const loopsPanel = (w: number) => {
       if (lp.length === 0) return null
@@ -2499,7 +2670,8 @@ export const register: Register = (on, options) => {
     const bodyRows = e.props.scroll?.bodyRows ?? e.viewport?.rows ?? 40
     const sessRows = ss.length > 0 && !v.hideSessions ? 3 + shownSessions.length : 0
     const prevRows = pv.length > 0 ? 3 + pv.length : 0
-    const sideRows = (expandedCard ? 8 : 0) + (lp.length ? 1 : 0) + sessRows + prevRows
+    const taskRows = tk.length > 0 && !v.hideTasks ? 3 + Math.min(tk.length, TASK_ROWS) : 0
+    const sideRows = (expandedCard ? 8 : 0) + (lp.length ? 1 : 0) + sessRows + prevRows + taskRows
     // Everything stacked but the agents and the log: the header, the main box with its last three lines,
     // the architect, the gate.
     const stackRows = 1 + headGap + 8 + (showArchitect ? 6 : 0) + 6 + (v.gateOpen ? 5 : 0) + sideRows
@@ -2560,6 +2732,8 @@ export const register: Register = (on, options) => {
             ? gatePanel(w)
             : p === 'agents'
               ? agentsPanel(w)
+              : p === 'tasks'
+                ? tasksPanel(w)
               : p === 'loops'
                 ? loopsPanel(w)
                 : p === 'receipt'
@@ -2685,7 +2859,7 @@ export const register: Register = (on, options) => {
       <Box flexDirection="column">
         <Box columnGap={2}>
           {column(panels.filter(p => p === 'main' || p === 'architect' || p === 'gate'), colW)}
-          {column(panels.filter(p => p === 'agents' || p === 'loops' || p === 'receipt' || p === 'previews' || p === 'sessions'), colW)}
+          {column(panels.filter(p => p === 'agents' || p === 'tasks' || p === 'loops' || p === 'receipt' || p === 'previews' || p === 'sessions'), colW)}
         </Box>
         {panels.includes('log') ? logPanel(W) : null}
       </Box>

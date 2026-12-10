@@ -1,6 +1,6 @@
 {
   "name": "almods",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "description": "ALMods: live agent dashboard for Claude Code, personalised fork of Flightdeck",
   "author": {
     "name": "Alessandro Vinciguerra"
@@ -34,9 +34,9 @@
     },
     "panels": {
       "title": "Pannelli",
-      "description": "Pannelli separati da virgola, in ordine: main, architect, gate, agents, loops, receipt, previews, sessions, log. Ometti un pannello per nasconderlo.",
+      "description": "Pannelli separati da virgola, in ordine: main, architect, gate, agents, tasks, loops, receipt, previews, sessions, log. Ometti un pannello per nasconderlo.",
       "type": "string",
-      "default": "main,architect,gate,agents,loops,receipt,previews,sessions,log"
+      "default": "main,architect,gate,agents,tasks,loops,receipt,previews,sessions,log"
     },
     "motion": {
       "title": "Animazione",

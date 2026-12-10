@@ -4,6 +4,7 @@
 import type {
   AgentCard,
   Architect,
+  BgTask,
   Bucket,
   Check,
   Gate,
@@ -102,8 +103,8 @@ export const normalizeLog = (stored: unknown): LogLine[] =>
 
 // ---------------------------------------------------------------- config
 
-export type Panel = 'main' | 'architect' | 'gate' | 'agents' | 'loops' | 'receipt' | 'previews' | 'sessions' | 'log'
-const PANELS: readonly Panel[] = ['main', 'architect', 'gate', 'agents', 'loops', 'receipt', 'previews', 'sessions', 'log']
+export type Panel = 'main' | 'architect' | 'gate' | 'agents' | 'tasks' | 'loops' | 'receipt' | 'previews' | 'sessions' | 'log'
+const PANELS: readonly Panel[] = ['main', 'architect', 'gate', 'agents', 'tasks', 'loops', 'receipt', 'previews', 'sessions', 'log']
 
 export type Config = {
   architect: RegExp
@@ -129,6 +130,16 @@ const safeRegExp = (source: string, fallback: string) => {
   }
 }
 
+/**
+ * A panels list written before the background-tasks box existed gains it after the agents (or at the end):
+ * the box hides itself from the panels row, so it is never forced on anyone.
+ */
+const withTasks = (ps: Panel[]): Panel[] => {
+  if (ps.includes('tasks')) return ps
+  const at = ps.indexOf('agents')
+  return at < 0 ? [...ps, 'tasks'] : [...ps.slice(0, at + 1), 'tasks', ...ps.slice(at + 1)]
+}
+
 /** The plugin's `/config` values, read leniently: anything malformed falls back to the default. */
 export const parseConfig = (o: Readonly<Record<string, unknown>>): Config => {
   const str = (k: string, d: string) => (typeof o[k] === 'string' && o[k] !== '' ? (o[k] as string) : d)
@@ -144,7 +155,7 @@ export const parseConfig = (o: Readonly<Record<string, unknown>>): Config => {
     architect: safeRegExp(str('architectPattern', ''), 'advisor|architect'),
     architectLabel: str('architectLabel', 'ARCHITETTO'),
     gateLabel: str('gateLabel', 'PERMESSI'),
-    panels: panels.length > 0 ? [...new Set(panels)] : [...PANELS],
+    panels: panels.length > 0 ? withTasks([...new Set(panels)]) : [...PANELS],
     motion: str('motion', 'while-active') !== 'off',
     moments: bool('moments', true),
     matchDescriptions: bool('matchDescriptions', false),
@@ -1398,4 +1409,54 @@ export function scrollThumb(top: number, n: number, rows: number): { start: numb
 export const isDeletableRel = (rel: string) => {
   const c = cleanRel(rel)
   return c !== null && c !== '' && c === rel.replace(/\\/g, '/').replace(/\/+$/, '')
+}
+
+// ---------------------------------------------------------------- background tasks
+
+/** How many background tasks the box keeps: the running ones and the latest that ended. */
+export const MAX_TASKS = 12
+
+/** A task as stored, read leniently: null when it has no id. */
+export const normalizeTask = (x: unknown): BgTask | null => {
+  if (typeof x !== 'object' || x === null) return null
+  const t = x as Partial<Record<keyof BgTask, unknown>>
+  if (typeof t.id !== 'string' || !t.id) return null
+  const kind = t.kind === 'monitor' || t.kind === 'workflow' ? t.kind : 'shell'
+  return {
+    id: t.id,
+    kind,
+    label: typeof t.label === 'string' ? t.label : '',
+    startedAt: typeof t.startedAt === 'number' ? t.startedAt : 0,
+    endedAt: typeof t.endedAt === 'number' ? t.endedAt : null,
+    status: typeof t.status === 'string' && t.status ? t.status : 'running',
+  }
+}
+
+/** A new task at the end; one with the same id replaced. Past the cap, the oldest ended ones go first. */
+export const addTask = (list: readonly BgTask[], t: BgTask): BgTask[] => {
+  const all = [...list.filter(x => x.id !== t.id), t]
+  while (all.length > MAX_TASKS) {
+    const i = all.findIndex(x => x.status !== 'running')
+    all.splice(i < 0 ? 0 : i, 1)
+  }
+  return all
+}
+
+/** A task's end: its status and time, once; an unknown id or an ended task is left as it is. */
+export const endTask = (list: readonly BgTask[], id: string, status: string, at: number): BgTask[] =>
+  list.map(x => (x.id === id && x.status === 'running' ? { ...x, status: status || 'completed', endedAt: at } : x))
+
+/**
+ * The tasks a `<task-notification>` text reports on: each block's `<task-id>` and `<status>`. A
+ * notification may carry several; text with none gives an empty list.
+ */
+export const taskNotices = (text: string): { id: string; status: string }[] => {
+  const out: { id: string; status: string }[] = []
+  for (const m of text.matchAll(/<task-notification>([\s\S]*?)(?:<\/task-notification>|$)/g)) {
+    const body = m[1] ?? ''
+    const id = /<task-id>\s*([^<\s]+)\s*<\/task-id>/.exec(body)?.[1]
+    const status = /<status>\s*([^<]+?)\s*<\/status>/.exec(body)?.[1]
+    if (id) out.push({ id, status: status ?? 'completed' })
+  }
+  return out
 }

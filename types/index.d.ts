@@ -116,7 +116,7 @@ export type Receipt = {
 
 export type Layout = 'auto' | 'compact' | 'wide' | 'mini'
 
-export type View = { expanded: string | null; gateOpen: Bucket | null; layout: Layout | null; page?: Page; planOpen?: string | null; exploreOpen?: string[]; exploreSel?: number; exploreTop?: number; exploreConfirm?: string | null; hideSessions?: boolean; hideLog?: boolean; hideAgents?: boolean; agentsTop?: number | null }
+export type View = { expanded: string | null; gateOpen: Bucket | null; layout: Layout | null; page?: Page; planOpen?: string | null; exploreOpen?: string[]; exploreSel?: number; exploreTop?: number; exploreConfirm?: string | null; hideSessions?: boolean; hideLog?: boolean; hideAgents?: boolean; hideTasks?: boolean; agentsTop?: number | null }
 
 /** What the pane shows: the dashboard, or the sounds setup page. */
 /** `suoni` is the setup page's former name, kept so a stored view still opens it. */
@@ -176,4 +176,17 @@ declare module 'claude-code' {
       touched: TouchedFile[]
     }
   }
+}
+
+/** A background task of the main conversation: a shell moved to the background, a monitor, a workflow. */
+export type BgTask = {
+  id: string
+  kind: 'shell' | 'monitor' | 'workflow'
+  /** What it does: the call's description, else its command or workflow name. */
+  label: string
+  startedAt: number
+  /** When its end was heard (a notification, a stop); null while running. */
+  endedAt: number | null
+  /** `running`, else how it ended: `completed`, `failed`, `killed` or the notification's own word. */
+  status: string
 }

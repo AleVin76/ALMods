@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.8
+- Riga dei pannelli: tolta la scritta `pannelli`; i tasti diventano celle che dividono la larghezza, l'intera cella è il tasto (come file/shell/altro), nell'ordine dei box (agenti, task, sessioni, registro); niente checkbox: il box acceso ha la cella evidenziata.
+- Nuovo box TASK IN BACKGROUND: comandi shell in background, monitor e workflow della conversazione principale, con stato, durata e indicatore braille; si accende e spegne con la cella `task` nella riga dei pannelli (scelta memorizzata), e spento mostra l'indicatore accanto alla cella.
+- Tutti i tasti hanno l'etichetta sottolineata.
+- Box permessi: l'intera cella `file` / `shell` / `altro` è il tasto, non solo il nome; tolti i prefissi `f:` `s:` `a:` (i tasti `f`, `s`, `a` funzionano ancora).
+- Box AGENTI spento e un agente in corso: l'indicatore braille gira accanto alla cella `agenti` nella riga dei pannelli.
+
 ## 0.2.7
 - L'animazione sul bordo inferiore lascia il posto a un indicatore braille (`⠋⠙⠹…`) nell'angolo interno in alto a destra dei box principale e permessi (architetto: mentre è in consulto). La sua cella resta riservata anche da fermo.
 - Titolo del box principale: `al lavoro` senza pallino.
