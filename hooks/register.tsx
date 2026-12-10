@@ -50,6 +50,8 @@ import {
   isLoopActive,
   kTokens,
   lanes,
+  laneTop,
+  laneScroll,
   cardsFit,
   limitOf,
   fmtResetIn,
@@ -134,6 +136,7 @@ import {
   sizeParts,
   isRunnableFile,
   relUnder,
+  extTag,
   toggleOpen,
   treeKey,
   walkTree,
@@ -417,6 +420,29 @@ async function cue($: EngineInterface, key: SoundKey) {
   void playSound($, p[key].file).catch(() => undefined)
 }
 
+// ---------------------------------------------------------------- panels shown
+
+/** Key of the sessions and log boxes' on/off choice in the mod's own store, which every session reads. */
+const PANELS_KEY = 'pannelli'
+
+/** The stored choice into this session's view: a box switched off stays off in the next session. */
+async function loadPanels($: EngineInterface) {
+  const stored = await $.store.get(PANELS_KEY).catch(() => undefined)
+  const p = typeof stored === 'object' && stored !== null ? (stored as { hideSessions?: unknown; hideLog?: unknown }) : {}
+  await update($, view, x => ({ ...normalize(DEFAULT_VIEW, x), hideSessions: p.hideSessions === true, hideLog: p.hideLog === true }))
+}
+
+/** Switches one box: this session's view now, the store for every later session. */
+async function togglePanel($: EngineInterface, which: 'hideSessions' | 'hideLog') {
+  let next = normalize(DEFAULT_VIEW, undefined)
+  await update($, view, x => {
+    const y = normalize(DEFAULT_VIEW, x)
+    next = { ...y, [which]: !y[which] }
+    return next
+  })
+  await $.store.set(PANELS_KEY, { hideSessions: next.hideSessions === true, hideLog: next.hideLog === true }).catch(() => undefined)
+}
+
 // ---------------------------------------------------------------- previews (artifacts)
 
 /** Key of the auto-open choice in the mod's own store. */
@@ -627,6 +653,12 @@ async function confirmRecycle($: EngineInterface, root: string, rel: string) {
 type ExploreDrawn = { root: string; rows: number; entries: TreeEntry[]; sel: number; top: number; confirm: string | null }
 let exploreDrawn: ExploreDrawn | null = null
 
+/**
+ * The agents' lanes as last drawn: how many there are, how many rows show, and whether the wheel moves them
+ * (with the session log hidden nothing else in the pane scrolls). Null when no lane window is drawn.
+ */
+let agentsDrawn: { n: number; rows: number; wheel: boolean } | null = null
+
 async function tryOpenPath($: EngineInterface, path: string, isDir: boolean) {
   try {
     if (await openPath($, path, isDir)) $.ui.toast('Programma o script: non lo avvio, lo mostro nella sua cartella.')
@@ -694,6 +726,7 @@ export const register: Register = (on, options) => {
     }
     await refreshTtl($)
     await loadSounds($)
+    await loadPanels($)
     const autoOpen = (await $.store.get(PREVIEW_AUTO_KEY).catch(() => undefined)) === true
     await update($, previewAuto, () => autoOpen)
     void refreshSoundFiles($).catch(() => undefined)
@@ -1223,6 +1256,15 @@ export const register: Register = (on, options) => {
 
   // The wheel over the explorer moves its list: the list is drawn as a window, so the pane itself never scrolls.
   on('ui.scroll', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
+    // The wheel over the dashboard moves the agents' lanes when the log, the pane's own scroller, is hidden.
+    const ag = agentsDrawn
+    if (ag?.wheel && ag.n > ag.rows) {
+      await update($, view, x => {
+        const y = normalize(DEFAULT_VIEW, x)
+        return { ...y, agentsTop: laneScroll(y.agentsTop, e.by, ag.n, ag.rows) }
+      })
+      return {}
+    }
     const d = exploreDrawn
     if (!d || d.entries.length <= d.rows) return next(e)
     const v = normalize(DEFAULT_VIEW, await read($, view))
@@ -1235,6 +1277,7 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const els = $.ui.resolve(e)
     const { Box, Text, Button, Link } = els
+    agentsDrawn = null
     const hasClient = 'Client' in els
     const hasRail = hasClient && !faulted.has(faultKey(e.surface, 'rail.tsx'))
     const hasClock = hasClient && !faulted.has(faultKey(e.surface, 'elapsed.tsx'))
@@ -1272,10 +1315,12 @@ export const register: Register = (on, options) => {
       const inner = W - 4
       // The right-hand column, the same width on every row: a size's number right-aligned, its unit after it.
       const SIDE_W = 8
+      // The extension's column in the session's rows, before the time: `.md`, `.tsx`, `web` for a published page.
+      const TAG_W = 5
       const fileRow = (
         key: string,
         label: string,
-        side: string | { num: string; unit: string },
+        side: { tag: string; time: string } | { num: string; unit: string },
         onPress: () => unknown,
         color?: string,
         isSel?: boolean,
@@ -1293,11 +1338,19 @@ export const register: Register = (on, options) => {
           {/* The tree's step in: two columns a level, never more than half the row. */}
           {depth > 0 ? <Box key={`${key}-in`} flexShrink={0} width={Math.min(depth * 2, Math.floor(inner / 2))} /> : null}
           <Box flexGrow={1} overflow="hidden">
-            <Button key={key} plain dimColor={bar !== undefined && !isSel} label={shorten(label, Math.max(8, inner - SIDE_W - 6 - depth * 2))} onPress={onPress} />
+            <Button key={key} plain dimColor={bar !== undefined && !isSel} label={shorten(label, Math.max(8, inner - SIDE_W - 6 - depth * 2 - ('tag' in side ? TAG_W + 1 : 0)))} onPress={onPress} />
           </Box>
-          {typeof side === 'string' ? (
-            <Box flexShrink={0} marginLeft={1} width={SIDE_W} justifyContent="flex-end">
-              <Text color={color ?? C.faint}>{side}</Text>
+          {'tag' in side ? (
+            // The kind of file first, in its own column, bold: easier to tell apart than at the end of the path.
+            <Box key={`${key}-side`} flexShrink={0} marginLeft={1} width={TAG_W + 1 + SIDE_W}>
+              <Box width={TAG_W} justifyContent="flex-end">
+                <Text color={C.text} bold>
+                  {side.tag}
+                </Text>
+              </Box>
+              <Box width={SIDE_W} marginLeft={1} justifyContent="flex-end">
+                <Text color={color ?? C.faint}>{side.time}</Text>
+              </Box>
             </Box>
           ) : (
             <Box flexShrink={0} marginLeft={1} width={SIDE_W}>
@@ -1317,10 +1370,10 @@ export const register: Register = (on, options) => {
         </Box>
       )
       const artifacts = [
-        ...pv.map((x, i) => fileRow(`ex-art-${i}`, `↗ ${x.title}`, fmtClock(x.at).slice(0, 5), () => tryOpen($, x.url), C.main)),
+        ...pv.map((x, i) => fileRow(`ex-art-${i}`, `↗ ${x.title}`, { tag: 'web', time: fmtClock(x.at).slice(0, 5) }, () => tryOpen($, x.url), C.main)),
         ...tf.map((x, i) => {
           const rel = relUnder(root, x.path)
-          return fileRow(`ex-mod-${i}`, `${x.isNew ? '✚' : '✎'} ${rel ?? x.path}`, fmtClock(x.at).slice(0, 5), () => tryOpenPath($, x.path, false))
+          return fileRow(`ex-mod-${i}`, `${x.isNew ? '✚' : '✎'} ${rel ?? x.path}`, { tag: extTag(x.path), time: fmtClock(x.at).slice(0, 5) }, () => tryOpenPath($, x.path, false))
         }),
       ]
       const crumbs = nameOf(root)
@@ -1602,8 +1655,8 @@ export const register: Register = (on, options) => {
       loops: lp.length === 0,
       receipt: !m.isRunning && !r,
       previews: pv.length === 0,
-      sessions: ss.length === 0,
-      log: false,
+      sessions: ss.length === 0 || !!v.hideSessions,
+      log: !!v.hideLog,
     }
     const panels = cfg.panels.filter(p => !isEmpty[p])
     const decider = m.mode === 'auto' ? 'classif.' : 'tu'
@@ -1623,6 +1676,24 @@ export const register: Register = (on, options) => {
           {'─'.repeat(Math.max(1, width))}
         </Text>
       )
+
+    // A box's own bottom border carries its flow: while it is live, packets run along the horizontal
+    // line, the corners left as they are. Inside the box an offset counts from within its border, so the run
+    // is laid over the box from a frame around it that has none: its last row is the border itself, and a
+    // cell in from each side leaves the corners. It takes no row of its own. Still, or with motion off, the
+    // border alone shows.
+    const borderRail = (key: string, active: boolean, color: string, base: string, w: number) =>
+      motion && active ? (
+        <Box key={`${key}-run`} position="absolute" bottom={0} left={1} right={1} height={1} overflow="hidden">
+          <els.Client
+            key={key}
+            module="./rail.tsx"
+            width={Math.max(1, w - 2)}
+            height={1}
+            props={{ active: true, width: Math.max(1, w - 2), color, dim: base, marks: [], isMerge: false, mono }}
+          />
+        </Box>
+      ) : null
 
     // A start time of 0 is unknown (state saved before it was recorded): no clock, not decades.
     const clock = (key: string, since: number, endAt: number | null, color: string) =>
@@ -1838,6 +1909,31 @@ export const register: Register = (on, options) => {
               <Button key="open-sounds-btn" plain dimColor label="suoni" onPress={() => setPage('suoni')} />
             </Box>
           </Box>
+          {/* Which side boxes show: hiding them leaves their rows to the agents. */}
+          {/* From 32 cells with its name in front; below 22 the names shorten. */}
+          <Box key="main-panels-rule" width={inner} overflow="hidden">
+            {/* Cut like the rails between boxes: a row of dashes reads the same wherever it is cut. */}
+            <Text color={C.faint} wrap="truncate-middle">
+              {'─'.repeat(Math.max(1, inner))}
+            </Text>
+          </Box>
+          <Box key="main-panels" width={inner} columnGap={inner >= 22 ? 2 : 1} overflow="hidden">
+            {inner >= 32 ? <Text dimColor>pannelli</Text> : null}
+            <Button
+              key="toggle-sessions-btn"
+              plain
+              dimColor={!!v.hideSessions}
+              label={`${v.hideSessions ? '□' : '■'} ${inner >= 22 ? 'sessioni' : 'sess.'}`}
+              onPress={() => togglePanel($, 'hideSessions')}
+            />
+            <Button
+              key="toggle-log-btn"
+              plain
+              dimColor={!!v.hideLog}
+              label={`${v.hideLog ? '□' : '■'} ${inner >= 22 ? 'registro' : 'reg.'}`}
+              onPress={() => togglePanel($, 'hideLog')}
+            />
+          </Box>
           {/* One filled row over the title, right above the count: no live counter redraws it, and its own
               background hides what is under it. Last, so it paints over what comes before it. */}
           {compact ? (
@@ -1923,6 +2019,47 @@ export const register: Register = (on, options) => {
         {c.verdict === 'deny' ? '✗' : '■'}
       </Text>
     )
+    // The three kinds of check as a table: a cell each, its name on the left and its count on the right.
+    // Three columns from 39 cells; below that a row each, the count still at the right.
+    const gateTable = (inner: number, open: Bucket | null) => {
+      const isRow = inner >= 39
+      const cellW = isRow ? Math.floor(inner / 3) : inner
+      const cells = (['file', 'shell', 'other'] as const).map((b: Bucket, i) => {
+        const tl = g.totals[b]
+        const n = tl.rule + tl.ask + tl.cleared + tl.deny
+        // The open family's cell is filled in the gate's colour, its name and count in the inverse.
+        const isOpen = open === b
+        const ink = isOpen ? 'inverseText' : n === 0 ? C.faint : C.text
+        return (
+          <Box key={`gate-cell-${b}`} width={cellW} flexShrink={0}>
+            {isRow && i > 0 ? <Text color={C.faint}>│</Text> : null}
+            <Box flexGrow={1} justifyContent="space-between" paddingX={1} overflow="hidden" {...(isOpen ? { backgroundColor: C.gate } : {})}>
+              <Button
+                key={`gate-${b}`}
+                plain
+                hotkey={BUCKET_IT[b][0]}
+                label={`${BUCKET_IT[b]}${isOpen ? ' ▾' : ''}`}
+                onPress={() => update($, view, x => ({ ...normalize(DEFAULT_VIEW, x), gateOpen: normalize(DEFAULT_VIEW, x).gateOpen === b ? null : b }))}
+              >
+                <Text color={ink} bold={isOpen}>
+                  {`${BUCKET_IT[b]}${isOpen ? ' ▾' : ''}`}
+                </Text>
+              </Button>
+              <Box flexShrink={0}>
+                <Text color={ink} bold={n > 0 || isOpen}>
+                  {String(n)}
+                </Text>
+              </Box>
+            </Box>
+          </Box>
+        )
+      })
+      return (
+        <Box key="gate-table" width={inner} flexDirection={isRow ? 'row' : 'column'}>
+          {cells}
+        </Box>
+      )
+    }
     const gatePanel = (w: number) => {
       const strip = g.recent.slice(-Math.max(8, marksIn(w - 4, isTerminal)))
       const open = v.gateOpen
@@ -1948,23 +2085,7 @@ export const register: Register = (on, options) => {
           </Box>
           {strip.length === 0 ? <Text color={C.faint}>nessun controllo</Text> : markRow(strip.map(checkMark))}
           {line([...totals, !isShort && w >= 80 && g.recent.some(c => c.inSubagent) ? { spans: [{ text: 'tenue: nei subagenti', color: C.faint }] } : null], w - 4, 2)}
-          {/* Below about 44 columns the three rows' buttons take two lines rather than run past the box. */}
-          <Box columnGap={2} flexWrap="wrap">
-            {(['file', 'shell', 'other'] as const).map((b: Bucket) => {
-              const tl = g.totals[b]
-              const n = tl.rule + tl.ask + tl.cleared + tl.deny
-              return (
-                <Button
-                  key={`gate-${b}`}
-                  plain
-                  hotkey={BUCKET_IT[b][0]}
-                  label={`${BUCKET_IT[b]} ${n}${open === b ? ' ▾' : ''}`}
-                  dimColor={n === 0}
-                  onPress={() => update($, view, x => ({ ...normalize(DEFAULT_VIEW, x), gateOpen: normalize(DEFAULT_VIEW, x).gateOpen === b ? null : b }))}
-                />
-              )
-            })}
-          </Box>
+          {gateTable(w - 4, open)}
           {open
             ? g.recent
                 .filter(c => c.bucket === open)
@@ -1999,14 +2120,31 @@ export const register: Register = (on, options) => {
       const fit = cardsFit(w, cfg.maxCards)
       const useLanes = cards.length > fit
       const isNarrow = w < 40
+      // As lanes, a window of the rows the other boxes leave; past it the lanes scroll.
+      const n = cards.length
+      const rows = Math.min(n, laneRows)
+      const top = laneTop(v.agentsTop, n, rows)
+      const isScroll = useLanes && n > rows
+      const scrollBy = (by: number) => () =>
+        update($, view, x => {
+          const y = normalize(DEFAULT_VIEW, x)
+          return { ...y, agentsTop: laneScroll(y.agentsTop, by, n, rows) }
+        })
       const header = (
         <Box justifyContent="space-between" width={w}>
           <Text bold wrap="truncate">
             {isNarrow ? `agenti · ${running.length}/${cards.length}` : `agenti · ${running.length} in corso · ${cards.length} totali`}
           </Text>
           {cards.length > 0 ? (
-            <Box flexShrink={0}>
-              <Text color={C.faint}>{`1-${Math.min(cards.length, useLanes ? 6 : fit)}${isNarrow ? '' : ' espandi'}`}</Text>
+            <Box flexShrink={0} columnGap={1}>
+              {isScroll ? (
+                <Box key="agents-scroll" flexShrink={0} columnGap={1}>
+                  <Text color={C.faint}>{`${top + 1}-${top + rows}/${n}`}</Text>
+                  <Button key="agents-up" plain dimColor={top === 0} label="▲" onPress={scrollBy(-Math.max(1, rows - 1))} />
+                  <Button key="agents-down" plain dimColor={top + rows >= n} label="▼" onPress={scrollBy(Math.max(1, rows - 1))} />
+                </Box>
+              ) : null}
+              <Text color={C.faint}>{`1-${Math.min(useLanes ? rows : fit, 9)}${isNarrow || isScroll ? '' : ' espandi'}`}</Text>
             </Box>
           ) : null}
         </Box>
@@ -2020,26 +2158,29 @@ export const register: Register = (on, options) => {
         )
       }
       if (useLanes) {
-        const shown = cards.slice(-6)
+        agentsDrawn = { n, rows, wheel: !!v.hideLog }
         // A lane is its glyph, a label, the bar and a clock: below 34 columns the label narrows, below
         // 36 the bar, so a 24-column pane still holds it. From 40 they are as they always were.
+        // A scrolling window keeps two columns at the right for its scrollbar.
         const labelW = Math.min(17, Math.max(7, w - 17))
-        const barW = Math.max(4, w - 11 - labelW)
-        const geo = lanes(shown, now, barW)
+        const barW = Math.max(4, w - 11 - labelW - (isScroll ? 2 : 0))
+        // One time axis for every agent, shown or not: from the first one's start to now.
+        const geo = lanes(cards, now, barW)
+        const axisFrom = Math.min(...cards.map(c => c.spawnedAt).filter(t => t > 0), now)
+        const thumb = isScroll ? scrollThumb(top, n, rows) : null
         return (
           <Box flexDirection="column" width={w}>
             {header}
-            {cards.length > shown.length ? <Text color={C.faint}>{`+${cards.length - shown.length} precedenti`}</Text> : null}
-            {shown.map((c, i) => {
-              const gm = geo[i]
+            {cards.slice(top, top + rows).map((c, j) => {
+              const gm = geo[top + j]
               const isViewed = viewed === c.id
               return (
-                <Box columnGap={1}>
+                <Box columnGap={1} width={w}>
                   <Text color={statusColor(c)} bold={isViewed}>
                     {isViewed ? '▶' : glyph(c)}
                   </Text>
                   <Box width={labelW} flexShrink={0}>
-                    <Button key={`card-${c.id}`} plain hotkey={String(i + 1)} label={shorten(cardTitle(c), labelW - 3)} onPress={expandOnPress(c.id)} />
+                    <Button key={`card-${c.id}`} plain {...(j < 9 ? { hotkey: String(j + 1) } : {})} label={shorten(cardTitle(c), labelW - 3)} onPress={expandOnPress(c.id)} />
                   </Box>
                   <Box flexShrink={0}>
                     <Text>
@@ -2049,9 +2190,22 @@ export const register: Register = (on, options) => {
                     </Text>
                   </Box>
                   {clock(`lane-clock-${c.id}`, c.spawnedAt, c.endedAt, C.dim)}
+                  {isScroll ? (
+                    <Box key={`lane-sb-${c.id}`} flexGrow={1} justifyContent="flex-end">
+                      <Text color={C.faint}>{thumb && j >= thumb.start && j < thumb.start + thumb.size ? '┃' : '│'}</Text>
+                    </Box>
+                  ) : null}
                 </Box>
               )
             })}
+            {/* The axis under the bars: ━ is the time an agent ran, · the time it did not, from the first start to now. */}
+            <Box key="lanes-axis" columnGap={1}>
+              <Box width={2 + labelW} flexShrink={0} />
+              <Box width={barW} flexShrink={0} justifyContent="space-between">
+                <Text color={C.faint}>{barW >= 14 ? `└ ${fmtClock(axisFrom).slice(0, 5)}` : '└'}</Text>
+                <Text color={C.faint}>{barW >= 14 ? 'ora ┘' : '┘'}</Text>
+              </Box>
+            </Box>
           </Box>
         )
       }
@@ -2210,7 +2364,7 @@ export const register: Register = (on, options) => {
       <Box flexDirection="column" borderStyle="round" borderColor={C.agent} paddingX={1} width={w}>
         <Box justifyContent="space-between">
           <Text color={C.agent} bold wrap="truncate">
-            sessioni
+            SESSIONI
           </Text>
           <Box flexShrink={0}>
             <Button key="sessions-refresh" plain label="aggiorna" dimColor onPress={() => refreshSessions($)} />
@@ -2237,8 +2391,19 @@ export const register: Register = (on, options) => {
 
     // ---- log: whatever rows the other panels leave, 4 to 8
     // The header, its gap on a graphical surface, the main box's last line and the gap above the log are a row each.
-    const used = 1 + headGap + 5 + 1 + 1 + (showArchitect ? 6 : 0) + 6 + (v.gateOpen ? 5 : 0) + (cards.length > cfg.maxCards ? 3 + Math.min(6, cards.length) : 8) + (expandedCard ? 8 : 0) + (lp.length ? 1 : 0) + (ss.length > 0 ? 3 + shownSessions.length : 0) + (pv.length > 0 ? 3 + pv.length : 0) + 3
     const bodyRows = e.props.scroll?.bodyRows ?? e.viewport?.rows ?? 40
+    const sessRows = ss.length > 0 && !v.hideSessions ? 3 + shownSessions.length : 0
+    const prevRows = pv.length > 0 ? 3 + pv.length : 0
+    const sideRows = (expandedCard ? 8 : 0) + (lp.length ? 1 : 0) + sessRows + prevRows
+    // Everything stacked but the agents and the log: the header, the main box with its last three lines,
+    // the architect, the gate.
+    const stackRows = 1 + headGap + 8 + (showArchitect ? 6 : 0) + 6 + (v.gateOpen ? 5 : 0) + sideRows
+    // The agents take what is left once the log keeps its 4 lines (its gap, frame and title are 4 more);
+    // side by side they share their column only with the boxes under them.
+    const logMin = v.hideLog ? 0 : 8
+    const laneRows = Math.max(3, (isWide ? bodyRows - 1 - headGap - sideRows : bodyRows - stackRows) - logMin - 2)
+    const isLanes = cards.length > cardsFit(isWide ? colW : W, cfg.maxCards)
+    const used = stackRows + 1 + (isLanes ? 2 + Math.min(cards.length, laneRows) : 8) + 3
     const nLog = logRows(bodyRows, used)
     const allLines = viewed ? lines.filter(l => l.agentId === viewed) : lines
     // In a terminal the log scrolls inside its box, newest on top, with the whole history kept; where the
@@ -2266,7 +2431,7 @@ export const register: Register = (on, options) => {
     const logPanel = (w: number) => (
       <Box flexDirection="column" borderStyle="round" borderColor={C.faint} paddingX={1} marginTop={1} width={w}>
         <Text dimColor wrap="truncate">
-          {viewed ? 'registro sessione · questo agente' : 'registro sessione'}
+          {viewed ? 'REGISTRO SESSIONE · QUESTO AGENTE' : 'REGISTRO SESSIONE'}
         </Text>
         {shownLines.length === 0 ? <Text color={C.faint}>ancora niente</Text> : null}
         {isLogScroll && shownLines.length > 0 ? (
@@ -2279,13 +2444,19 @@ export const register: Register = (on, options) => {
       </Box>
     )
 
+    const railed = (key: string, active: boolean, color: string, base: string, w: number, box: RenderChildren) => (
+      <Box key={`${key}-frame`} flexDirection="column" width={w}>
+        {box}
+        {borderRail(key, active, color, base, w)}
+      </Box>
+    )
     const draw = (p: Panel, w: number) =>
       p === 'main'
-        ? mainPanel(w)
+        ? railed('border-main', m.isRunning, C.main, C.gate, w, mainPanel(w))
         : p === 'architect'
-          ? architectPanel(w)
+          ? railed('border-architect', advising, C.text, C.arch, w, architectPanel(w))
           : p === 'gate'
-            ? gatePanel(w)
+            ? railed('border-gate', m.isRunning, C.main, C.gate, w, gatePanel(w))
             : p === 'agents'
               ? agentsPanel(w)
               : p === 'loops'
@@ -2298,32 +2469,17 @@ export const register: Register = (on, options) => {
                       ? sessionsPanel(w)
                       : logPanel(w)
 
-    // Panels with the flow between them; the agents panel draws its own rails.
-    const column = (ps: Panel[], w: number) => {
-      // The agents panel only ends in a downward merge rail as stacked cards with none expanded. As
-      // swimlanes, or with a card expanded below them, it ends on a plain box, so the panel after it
-      // needs the same connector every other box gets rather than butting straight against it.
-      // The log's row budget (`used`) has a spare row for lanes; an expanded card's rows are estimated there anyway.
-      const agentsEndsConnected = cards.length <= cardsFit(w, cfg.maxCards) && !expandedCard
-      return (
-        <Box flexDirection="column" width={w}>
-          {ps.map((p, i) => {
-            const prev = ps[i - 1]
-            const link =
-              i === 0 || p === 'agents' || (prev === 'agents' && agentsEndsConnected) || p === 'log' || p === 'loops' || prev === 'loops' || p === 'sessions' || p === 'previews'
-                ? null
-                : rail(`link-${p}`, p === 'architect' ? advising : m.isRunning, p === 'architect' ? C.arch : C.main, w)
-            return (
-              <Box flexDirection="column">
-                {link}
-                {draw(p, w)}
-                {p === 'agents' ? expandedPanel(w) : null}
-              </Box>
-            )
-          })}
-        </Box>
-      )
-    }
+    // Panels stacked edge to edge: the flow runs along their bottom borders; the agents panel draws its own rails.
+    const column = (ps: Panel[], w: number) => (
+      <Box flexDirection="column" width={w}>
+        {ps.map(p => (
+          <Box flexDirection="column">
+            {draw(p, w)}
+            {p === 'agents' ? expandedPanel(w) : null}
+          </Box>
+        ))}
+      </Box>
+    )
 
     // Desktop draws the agents' time axis as SVG under the panels.
     const svgLanes =

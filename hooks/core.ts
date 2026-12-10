@@ -791,6 +791,22 @@ export const lanes = (cards: AgentCard[], now: number, width: number) => {
 /** How many agent cards sit side by side in `width` cells, 20 each and a gap between: at least one, at most `maxCards`. More agents than that draw as swimlanes. */
 export const cardsFit = (width: number, maxCards: number) => Math.max(1, Math.min(maxCards, Math.floor((width + 1) / 21)))
 
+/**
+ * The first lane a window of `rows` shows over `n` agents: `top` kept in range, or the last rows when
+ * `top` is null (the window follows the newest agent until the person scrolls up).
+ */
+export const laneTop = (top: number | null | undefined, n: number, rows: number) => {
+  const last = Math.max(0, n - Math.max(1, rows))
+  return top === null || top === undefined ? last : Math.max(0, Math.min(last, Math.trunc(top)))
+}
+
+/** The window's top after a move of `by` lanes: null again at the end, so it goes back to following. */
+export const laneScroll = (top: number | null | undefined, by: number, n: number, rows: number): number | null => {
+  const last = Math.max(0, n - Math.max(1, rows))
+  const to = Math.max(0, Math.min(last, laneTop(top, n, rows) + by))
+  return to >= last ? null : to
+}
+
 /** How many log lines fit: what the other panels leave, never fewer than 4 nor more than 8. */
 export const logRows = (bodyRows: number, used: number) => Math.max(4, Math.min(8, bodyRows - used - 3))
 
@@ -1288,6 +1304,14 @@ export function treeKey(rows: readonly TreeEntry[], sel: number, key: string): {
   const up = parentRel(x.rel)
   const i = rows.findIndex(r => r.rel === up)
   return i >= 0 ? { sel: i } : {}
+}
+
+/** A file's extension as a short tag, `.md`, `.tsx`: lower case, at most 5 characters; '' when it has none. */
+export function extTag(path: string): string {
+  const name = path.replace(/\\/g, '/').split('/').pop() ?? ''
+  const dot = name.lastIndexOf('.')
+  if (dot <= 0 || dot === name.length - 1) return ''
+  return `.${name.slice(dot + 1).toLowerCase()}`.slice(0, 5)
 }
 
 /** A size as people read it: 512 B, 12 KB, 3,4 MB. */

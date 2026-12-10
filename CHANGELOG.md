@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.5
+- Box principale: ultima riga `pannelli`, sotto una linea di separazione, con `■ sessioni` e `■ registro`, per spegnere e riaccendere i due box e dare le loro righe agli agenti; la scelta è memorizzata e vale anche nelle sessioni successive.
+- Agenti in corsie: tutti nell'elenco, che prende le righe libere e scorre (`▲`/`▼`, barra di scorrimento, rotellina col registro spento); niente più `+N precedenti`. Sotto le barre l'asse del tempo, dall'avvio del primo agente a ora.
+- Permessi: file, shell e altro in una tabella, una cella ciascuno con il numero allineato a destra; la cella aperta è evidenziata (sfondo nel colore dei permessi).
+- L'animazione dei connettori ora scorre sul bordo inferiore del box a cui appartiene (principale e permessi mentre il modello lavora, architetto in consulto), solo sul tratto orizzontale, angoli esclusi; tolte le linee tra i box, che ora stanno uno sotto l'altro. Le linee di apertura e chiusura delle schede agenti restano.
+- Titoli dei box SESSIONI e REGISTRO SESSIONE in maiuscolo.
+- Esplora: negli artefatti e nei file della sessione l'estensione (`.md`, `.tsx`, `web` per una pagina pubblicata) compare in grassetto, in una colonna sua, prima dell'ora.
+
 ## 0.2.4
 - Pagina **esplora** (pulsante `esplora` accanto a `piani`, o `/almods esplora`): naviga le cartelle del progetto e apre i file con il programma predefinito; in cima gli artefatti e i file creati o modificati nella sessione. Programmi e script non vengono avviati: si mostrano in Esplora risorse.
 - Ultima riga del box principale: nei pannelli stretti restano solo i pulsanti.

@@ -46,7 +46,10 @@ o `REPERIBILE`. Ogni ruolo ha il suo colore, preso dal tema: il titolo e il bord
 quello del modello principale, degli agenti, dei permessi o dell'architetto.
 
 I pannelli senza nulla da mostrare non occupano spazio: in una sessione senza subagenti vedi solo il box
-principale, le sessioni e il registro.
+principale, le sessioni e il registro. I box stanno uno sotto l'altro, senza linee di collegamento: il
+lavoro in corso si vede dai punti `●•` che scorrono sul loro bordo inferiore (principale e permessi mentre
+il modello lavora, architetto mentre è in consulto). SESSIONI e REGISTRO SESSIONE si spengono dalla riga
+`pannelli` del box principale.
 
 ## Box principale
 
@@ -56,18 +59,21 @@ principale, le sessioni e il registro.
 │ sforzo ▮▮▮▯ high   modo auto   42 req              $1.84 │
 │ 🧠 ▰▰▰▰▰▱▱▱▱▱▱ 45% 90k/200k  ⏳ ▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱ 48:12    │
 │ 🕔 ▰▰▰▱▱▱▱▱ 19% 14:30 (3:10:00)  📅 ▰▱▱▱ 3% 12/12 09:00 (4g 2:00:00) │
-│ ultima req  ttft 0.8s                                     │
+│ ultima req  ttft 0.8s                  esplora  piani  suoni │
+│ ──────────────────────────────────────────────────────── │
+│ pannelli  ■ sessioni  ■ registro                         │
 ╰──────────────────────────────────────────────────────────╯
 ```
 
 | Elemento | Significato |
 | --- | --- |
-| **Bordo** | **verde** mentre il modello lavora, **rosso** quando è fermo |
+| **Bordo** | **verde** mentre il modello lavora, **rosso** quando è fermo; mentre lavora, sul tratto orizzontale del bordo inferiore (angoli esclusi) scorrono dei punti `●•` |
 | **Titolo** | il modello in uso; a destra `● al lavoro` o `○ inattivo` |
 | **sforzo** | il livello di ragionamento (effort) dell'ultima richiesta: `low`, `medium`, `high`, `xhigh`/`max` |
 | **modo** | la modalità permessi (`default`, `auto`, `plan`, …) |
 | **req** | le richieste al modello del ciclo principale |
 | **Costo** (a destra) | la spesa stimata della sessione, se il piano la riporta |
+| **pannelli** | `■ sessioni` e `■ registro` accendono e spengono i box SESSIONI e REGISTRO SESSIONE (`□` = spento): le righe liberate vanno agli agenti; la scelta resta anche nelle sessioni successive |
 | **ultima req** | `ttft`: quanto ha impiegato l'ultima richiesta a dare il primo pezzo di risposta |
 
 ### I quattro contatori
@@ -120,9 +126,11 @@ Ogni verifica di permesso su una chiamata di tool è un quadratino:
 | ✗ **rosso** | negato |
 | tenue | la verifica è avvenuta dentro un subagente |
 
-Sotto: i totali (`12 consentiti · 3 tu · 0 negati`) e tre pulsanti per famiglia di tool: **file**
-(lettura, scrittura, ricerca), **shell** (Bash, PowerShell), **altro**. Premendoli (o con i tasti `f`,
-`s`, `a`) si aprono le ultime 5 verifiche di quella famiglia con il loro esito. Le credenziali sono
+Sotto: i totali (`12 consentiti · 3 tu · 0 negati`) e una tabella con una cella per famiglia di tool:
+**file** (lettura, scrittura, ricerca), **shell** (Bash, PowerShell), **altro**, ciascuna con il nome a
+sinistra e il numero di verifiche allineato a destra (sotto le 39 colonne una riga per famiglia). Mentre il
+modello lavora, sul bordo inferiore del box scorrono i punti `●•`, come nel box principale. Premendole (o con i tasti `f`,
+`s`, `a`) si aprono le ultime 5 verifiche di quella famiglia con il loro esito, e la sua cella si evidenzia. Le credenziali sono
 sempre mascherate (`•••`).
 
 ## Agenti
@@ -133,8 +141,15 @@ I subagenti avviati dalla sessione.
   principale, `ctx` (contesto dell'ultima richiesta) · `out` (token prodotti) · `st` (passi), lo stato
   (`◐ in corso`, `✓ finito`, `✗ fallito`, `fermato`) e da quanto tempo gira. Bordo rosso se ha
   esaurito i token di risposta (`max_tokens`).
-- **Corsie**: con più agenti delle schede, ognuno diventa una barra su un unico asse temporale.
-- Tasti **`1`–`6`**: espandono un agente con il compito completo, le ultime 3 chiamate di tool e
+- **Corsie**: con più agenti delle schede, ognuno diventa una riga con una barra su un unico asse
+  temporale, che va dall'avvio del primo agente (ora scritta sotto, a sinistra: `└ 14:02`) a adesso
+  (`ora ┘`). `━` è il tempo in cui l'agente è stato attivo, dall'avvio alla fine (o ad adesso se è in
+  corso), `·` il tempo prima e dopo; il colore è lo stato (quello degli agenti se in corso, verde finito, rosso
+  fallito). A destra della barra, la durata dell'agente.
+- Le corsie prendono tutte le righe lasciate dagli altri box. Se gli agenti sono di più, l'elenco
+  **scorre**: `▲` `▼` nell'intestazione (con `3-12/20`, le righe visibili), barra di scorrimento a
+  destra; con il registro spento anche la rotellina. Finché non scorri resta sugli agenti più recenti.
+- Tasti **`1`–`9`**: espandono un agente con il compito completo, le ultime 3 chiamate di tool e
   l'inizio della risposta.
 - Mentre guardi la trascrizione di un agente, la sua scheda ha il bordo doppio e il registro mostra
   solo le sue righe.
@@ -170,7 +185,8 @@ Il registro segna ogni pubblicazione come `anteprima · titolo`.
 ## Sessioni
 
 Le altre sessioni salvate dello stesso progetto, dalla più recente (fino a 5 nel pannello, 8 nel
-comando).
+comando). Il box si spegne con `■ sessioni` nella riga `pannelli` del box principale; la scelta resta
+nelle sessioni successive.
 
 | Elemento | Significato |
 | --- | --- |
@@ -190,6 +206,9 @@ Nel terminale il registro tiene tutta la storia (le ultime 60 righe), **la più 
 scorre dentro il suo box: rotella o frecce con il pannello selezionato; sotto il box una riga dice
 quante righe restano. Se gli altri box lasciano meno di 4 righe, o in un'app grafica, mostra le ultime
 righe che ci stanno (da 4 a 8), come prima.
+
+Il box si spegne con `■ registro` nella riga `pannelli` del box principale (la scelta resta nelle sessioni
+successive): le sue righe vanno agli agenti, e la rotellina fa scorrere l'elenco degli agenti.
 
 ## Piani
 
@@ -303,7 +322,7 @@ Con il pannello selezionato (`ctrl+x tab`):
 
 | Tasto | Fa |
 | --- | --- |
-| `1`–`6` | espande la scheda o la corsia di un agente |
+| `1`–`9` | espande la scheda o la corsia di un agente (nelle corsie, contando dalla prima visibile) |
 | `f` `s` `a` | apre i dettagli dei permessi: file, shell, altro |
 
 `/clear` azzera il pannello insieme alla conversazione.
@@ -325,7 +344,7 @@ In `/config`, o in `settings.json` sotto `pluginConfigs["<id>"].options`, dove `
 | `architectLabel` | `ARCHITETTO` | nome del ruolo |
 | `gateLabel` | `PERMESSI` | nome del pannello permessi |
 | `moments` | `true` | mostra i momenti dedotti dei consulti |
-| `motion` | `while-active` | `off` ferma l'animazione dei connettori |
+| `motion` | `while-active` | `off` ferma l'animazione sui bordi dei box e sulle linee degli agenti |
 | `palette` | `theme` | `pastel` usa colori fissi per terminali scuri |
 | `statusLine` | `false` | scrive contesto, agenti, consulti e negati come testo nella status line |
 
