@@ -35,7 +35,6 @@ import {
   contextFill,
   faultKey,
   forgetCompactRead,
-  titleLines,
   consultTimeline,
   describeInput,
   redact,
@@ -84,6 +83,7 @@ import {
   stepLoop,
   BUCKET_IT,
   CTX_ICON,
+  TIME_ICON,
   OUT_ICON,
   MOMENT_IT,
   STATUS_IT,
@@ -2618,11 +2618,11 @@ export const register: Register = (on, options) => {
       }
       if (useLanes) {
         agentsDrawn = { n, rows, wheel: !!v.hideLog }
-        // A lane is its glyph, a label, the bar and a clock: below 34 columns the label narrows, below
-        // 36 the bar, so a 24-column pane still holds it. From 40 they are as they always were.
+        // A lane is its glyph, a label, the bar, a clock and the spinner of a running agent: below 36 columns
+        // the label narrows, below 38 the bar, so a 24-column pane still holds it.
         // A scrolling window keeps two columns at the right for its scrollbar.
-        const labelW = Math.min(17, Math.max(7, w - 17))
-        const barW = Math.max(4, w - 11 - labelW - (isScroll ? 2 : 0))
+        const labelW = Math.min(17, Math.max(5, w - 19))
+        const barW = Math.max(4, w - 13 - labelW - (isScroll ? 2 : 0))
         // One time axis for every agent, shown or not: from the first one's start to now.
         const geo = lanes(cards, now, barW)
         const axisFrom = Math.min(...cards.map(c => c.spawnedAt).filter(t => t > 0), now)
@@ -2649,6 +2649,8 @@ export const register: Register = (on, options) => {
                     </Text>
                   </Box>
                   {clock(`lane-clock-${c.id}`, c.spawnedAt, c.endedAt, C.dim)}
+                  {/* After the time, the braille spinner while the agent runs; its cell stays when it ended, so the lanes line up. */}
+                  {spin(`spin-lane-${c.id}`, c.status === 'running', C.agent)}
                   {isScroll ? (
                     <Box key={`lane-sb-${c.id}`} flexGrow={1} justifyContent="flex-end">
                       <Text color={C.faint}>{thumb && j >= thumb.start && j < thumb.start + thumb.size ? '┃' : '│'}</Text>
@@ -2676,7 +2678,6 @@ export const register: Register = (on, options) => {
           <Box columnGap={1}>
             {shown.map((c, i) => {
               const isViewed = viewed === c.id
-              const sameModel = !c.model || prettyModel(c.model) === modelName
               return (
                 <Box
                   flexDirection="column"
@@ -2686,20 +2687,19 @@ export const register: Register = (on, options) => {
                   width={cardW}
                   paddingX={1}
                 >
-                  <Button key={`card-${c.id}`} plain hotkey={String(i + 1)} label={titleLines(cardTitle(c), cardW - 7, cardW - 4)[0]} onPress={expandOnPress(c.id)} />
-                  <Text bold wrap="truncate">
-                    {titleLines(cardTitle(c), cardW - 7, cardW - 4)[1]}
-                  </Text>
-                  <Text color={C.dim} wrap="truncate">
-                    {sameModel ? c.type : `${c.type} · ${prettyModel(c.model)}`}
-                  </Text>
-                  {c.steps > 0 ? statCells(c, cardW - 4) : <Text dimColor>avvio…</Text>}
-                  <Box columnGap={1}>
-                    <Text color={c.lastStop === 'max_tokens' ? C.warn : statusColor(c)}>
-                      {cardW >= 26 ? `${glyph(c)} ${c.lastStop === 'max_tokens' ? 'max_tokens' : STATUS_IT[c.status]}` : glyph(c)}
-                    </Text>
-                    <Box flexShrink={0}>{clock(`card-clock-${c.id}`, c.spawnedAt, c.endedAt, C.dim)}</Box>
+                  {/* Row 1: the agent's number on the left; on the right the time it has run, then the braille spinner while it runs, its mark once it ended. */}
+                  <Box key={`card-head-${c.id}`} width={cardW - 4} justifyContent="space-between">
+                    <Text color={c.lastStop === 'max_tokens' ? C.warn : statusColor(c)} bold>{`#${cards.indexOf(c) + 1}`}</Text>
+                    <Box flexShrink={0} columnGap={1}>
+                      <Text>{TIME_ICON}</Text>
+                      {clock(`card-clock-${c.id}`, c.spawnedAt, c.endedAt, C.dim)}
+                      {c.status === 'running' ? spin(`spin-card-${c.id}`, true, C.agent) : <Text color={statusColor(c)}>{glyph(c)}</Text>}
+                    </Box>
                   </Box>
+                  {/* Row 2: the description, the key that expands the card. */}
+                  <Button key={`card-${c.id}`} plain hotkey={String(i + 1)} label={shorten(cardTitle(c), cardW - 7)} onPress={expandOnPress(c.id)} />
+                  {/* Row 3: context and output. */}
+                  {c.steps > 0 ? statCells(c, cardW - 4) : <Text dimColor>avvio…</Text>}
                 </Box>
               )
             })}
@@ -2899,7 +2899,7 @@ export const register: Register = (on, options) => {
     const logMin = v.hideLog ? 0 : 8
     const laneRows = Math.max(3, (isWide ? bodyRows - 1 - headGap - sideRows : bodyRows - stackRows) - logMin - 4)
     const isLanes = cards.length > cardsFit((isWide ? colW : W) - 4, cfg.maxCards)
-    const agentRows = v.hideAgents || cards.length === 0 ? 0 : isLanes ? 4 + Math.min(cards.length, laneRows) : 10
+    const agentRows = v.hideAgents || cards.length === 0 ? 0 : isLanes ? 4 + Math.min(cards.length, laneRows) : 8
     const used = stackRows + 1 + agentRows + 3
     const nLog = logRows(bodyRows, used)
     const allLines = viewed ? lines.filter(l => l.agentId === viewed) : lines

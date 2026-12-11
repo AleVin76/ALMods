@@ -412,6 +412,8 @@ export const ICON_7D = '📅'
 export const CTX_ICON = '🧠'
 /** The tokens an agent has written: its answer and its tool calls. */
 export const OUT_ICON = '📤'
+/** The time an agent has run, before its clock on a card. */
+export const TIME_ICON = '⏱️'
 
 /**
  * A rate-limit window as an icon and what is left of its name: `five_hour` → 🕔, `seven_day` → 📅,

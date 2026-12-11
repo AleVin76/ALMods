@@ -45,7 +45,7 @@ compare sopra il prompt come [riepilogo](#riepilogo-sopra-il-prompt). Con il pan
 
 In cima, a sinistra, il nome `▌ᴀʟᴍᴏᴅꜱ` in maiuscoletto dopo una barra colorata (`ᴀʟ` nel colore del modello
 principale, `ᴍᴏᴅꜱ` in quello degli agenti) e, se c'è un architetto, `· ARCHITETTO IN CONSULTO` o `REPERIBILE`;
-a destra la versione del plugin (`v0.2.12`). Il modello e il suo stato sono nel box PRINCIPALE. Ogni ruolo ha il suo colore, preso dal tema: il titolo e il bordo dei box usano
+a destra la versione del plugin (`v0.2.13`). Il modello e il suo stato sono nel box PRINCIPALE. Ogni ruolo ha il suo colore, preso dal tema: il titolo e il bordo dei box usano
 quello del modello principale, degli agenti, dei permessi o dell'architetto.
 
 I tasti si riconoscono dalla sottolineatura (`esplora`, …) o sono icone (📦 🖌️ 📂 📋 🔧); le celle dei pannelli e dei permessi sono tasti per intero.
@@ -147,15 +147,26 @@ I subagenti avviati dalla sessione, in un box con il bordo nel colore degli agen
 destra gira lo stesso indicatore braille dei box principale e permessi (al posto delle vecchie linee
 animate sopra e sotto le schede).
 
-- **Schede** (fino a `maxCards`, per default 3): il compito, il tipo e il modello se diverso dal
-  principale, una riga a due celle, `🧠` (contesto dell'ultima richiesta, come nel box principale) │ `📤` (token prodotti), con i numeri allineati a destra (i passi sono nel dettaglio dell'agente), lo stato
-  (`◐ in corso`, `✓ finito`, `✗ fallito`, `fermato`) e da quanto tempo gira. Bordo rosso se ha
-  esaurito i token di risposta (`max_tokens`).
+- **Schede** (fino a `maxCards`, per default 3), tre righe ciascuna:
+  ```
+  ╭──────────────────╮
+  │ #2     ⏱️ 1:23 ⠹ │
+  │ Map the call si… │
+  │ 🧠 12k │ 📤 3k    │
+  ╰──────────────────╯
+  ```
+  1. il numero dell'agente nella sessione (`#2`, in ordine di avvio); a destra `⏱️` e da quanto tempo gira,
+     poi l'indicatore braille mentre è in corso, o lo stato quando è finito (`✓` finito, `✗` fallito, `■` fermato);
+  2. il compito (premilo per espandere l'agente);
+  3. due celle, `🧠` (contesto dell'ultima richiesta, come nel box principale) │ `📤` (token prodotti), con i
+     numeri allineati a destra; `avvio…` prima della prima richiesta.
+
+  Tipo e modello sono nel dettaglio dell'agente. Numero e bordo rossi se ha esaurito i token di risposta (`max_tokens`).
 - **Corsie**: con più agenti delle schede, ognuno diventa una riga con una barra su un unico asse
   temporale, che va dall'avvio del primo agente (ora scritta sotto, a sinistra: `└ 14:02`) a adesso
   (`ora ┘`). `━` è il tempo in cui l'agente è stato attivo, dall'avvio alla fine (o ad adesso se è in
   corso), `·` il tempo prima e dopo; il colore è lo stato (quello degli agenti se in corso, verde finito, rosso
-  fallito). A destra della barra, la durata dell'agente.
+  fallito). A destra della barra, la durata dell'agente e, mentre è in corso, l'indicatore braille.
 - Le corsie prendono tutte le righe lasciate dagli altri box. Se gli agenti sono di più, l'elenco
   **scorre**: `▲` `▼` nell'intestazione (con `3-12/20`, le righe visibili), barra di scorrimento a
   destra; con il registro spento anche la rotellina. Finché non scorri resta sugli agenti più recenti.

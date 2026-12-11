@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.13
+- Schede del box AGENTI su tre righe: in alto il numero dell'agente (`#2`) e, a destra, `⏱️` con il tempo di esecuzione seguito dall'indicatore braille (o dallo stato `✓` `✗` `■` a fine lavoro); poi il compito; poi le celle `🧠` │ `📤`. Tipo e modello restano nel dettaglio dell'agente.
+- Corsie (più agenti delle schede): dopo il tempo di ogni agente in corso gira l'indicatore braille.
+
 ## 0.2.12
 - Box principale: accanto al tasto 📦 un nuovo tasto 🖌️ (pennello) esegue `/clear` e inizia una conversazione nuova; come 📦, funziona solo tra un turno e l'altro.
 
