@@ -1460,3 +1460,26 @@ export const taskNotices = (text: string): { id: string; status: string }[] => {
   }
   return out
 }
+
+// ---------------------------------------------------------------- updates
+
+/**
+ * Where the mod was installed from: Claude Code's folder and the marketplace, read off the install path
+ * (`<claude>/plugins/cache/<marketplace>/almods/<version>`). Null for a `--plugin-dir` load, which no
+ * marketplace updates.
+ */
+export function installOf(root: string): { claudeDir: string; marketplace: string } | null {
+  const m = /^(.*)[\\/]plugins[\\/]cache[\\/]([^\\/]+)[\\/]almods[\\/][^\\/]+[\\/]?$/.exec(root)
+  return m && m[1] && m[2] ? { claudeDir: m[1].replace(/\\/g, '/'), marketplace: m[2] } : null
+}
+
+/** True when version a is later than b, by their numbered parts. */
+export function isNewer(a: string, b: string): boolean {
+  const pa = a.split('.').map(n => Number.parseInt(n, 10) || 0)
+  const pb = b.split('.').map(n => Number.parseInt(n, 10) || 0)
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0)
+    if (d !== 0) return d > 0
+  }
+  return false
+}

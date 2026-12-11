@@ -151,6 +151,8 @@ import {
   toggleOpen,
   treeKey,
   walkTree,
+  installOf,
+  isNewer,
 } from './core'
 import type { TreeEntry } from './core'
 import type { MeterInput } from './core'
@@ -183,6 +185,7 @@ const previewAuto = atom({ plugin: 'almods', key: 'previewAuto' } as const, fals
 const ctxLimit = atom({ plugin: 'almods', key: 'ctxLimit' } as const, DEFAULT_LIMIT)
 const plans = atom({ plugin: 'almods', key: 'plans' } as const, [])
 const touched = atom({ plugin: 'almods', key: 'touched' } as const, [])
+const updates = atom({ plugin: 'almods', key: 'updates' } as const, { minutes: 30, status: '' })
 
 type ServerBlock = { type: string; id?: string; name?: string; tool_use_id?: string }
 
@@ -457,6 +460,135 @@ async function cue($: EngineInterface, key: SoundKey) {
   if (now - lastCueAt < 3000) return
   lastCueAt = now
   void playSound($, p[key].file).catch(() => undefined)
+}
+
+// ---------------------------------------------------------------- version
+
+/** The mod's own version, read once from its manifest; '' until read or where it states none. */
+let pluginVersion = ''
+
+async function readVersion($: EngineInterface) {
+  if (pluginVersion) return pluginVersion
+  const text = await $.fs.read(`${$.plugin.root}/.claude-plugin/plugin.json`).catch(() => '')
+  try {
+    const v = (JSON.parse(String(text)) as { version?: unknown }).version
+    pluginVersion = typeof v === 'string' ? v : ''
+  } catch {
+    pluginVersion = ''
+  }
+  return pluginVersion
+}
+
+// ---------------------------------------------------------------- updates
+
+/** Key of the update setting in the mod's own store: how often to check, and whether auto-update was set up. */
+const UPDATE_KEY = 'aggiornamenti'
+/** The intervals the setup page cycles through, in minutes; 0 is off. */
+const UPDATE_STEPS = [0, 15, 30, 60] as const
+
+async function setUpdateStatus($: EngineInterface, status: string) {
+  await update($, updates, x => ({ minutes: x?.minutes ?? 30, status }))
+}
+
+/**
+ * Once per install: turns Claude Code's own auto-update on for the mod's marketplace, so every session
+ * starts on its latest version. An `autoUpdate` the person set (on or off) is left as it is.
+ */
+async function setupAutoUpdate($: EngineInterface, at: { claudeDir: string; marketplace: string }) {
+  const stored = (await $.store.get(UPDATE_KEY).catch(() => undefined)) as { autoInit?: unknown } | undefined
+  if (stored && stored.autoInit === true) return
+  const settingsPath = `${at.claudeDir}/settings.json`
+  const knownPath = `${at.claudeDir}/plugins/known_marketplaces.json`
+  try {
+    const known = JSON.parse(String(await $.fs.read(knownPath))) as Record<string, { source?: unknown; autoUpdate?: unknown }>
+    const entry = known[at.marketplace]
+    if (!entry) return
+    const settings = (await $.fs.exists(settingsPath)) ? (JSON.parse(String(await $.fs.read(settingsPath))) as Record<string, unknown>) : {}
+    const extra = (settings.extraKnownMarketplaces ?? {}) as Record<string, { source?: unknown; autoUpdate?: unknown }>
+    const declared = extra[at.marketplace]
+    if (declared?.autoUpdate === undefined) {
+      extra[at.marketplace] = { ...(declared ?? { source: entry.source }), autoUpdate: true }
+      settings.extraKnownMarketplaces = extra
+      await $.fs.write(settingsPath, `${JSON.stringify(settings, null, 2)}\n`)
+    }
+    if (entry.autoUpdate === undefined) {
+      entry.autoUpdate = declared?.autoUpdate ?? true
+      await $.fs.write(knownPath, `${JSON.stringify(known, null, 2)}\n`)
+    }
+    await $.store.set(UPDATE_KEY, { ...(stored ?? {}), autoInit: true }).catch(() => undefined)
+    if (declared?.autoUpdate === undefined) $.ui.toast(`ALMods: aggiornamento automatico attivato per il marketplace ${at.marketplace}`)
+  } catch (err) {
+    $.ui.log(`almods: aggiornamento automatico non impostato: ${err instanceof Error ? err.message : String(err)}`, { to: 'debug' })
+  }
+}
+
+let updateTimer: { cancel: () => void } | null = null
+let checking = false
+
+/**
+ * One check: refreshes the marketplace, and when it holds a later version installs it and reloads the
+ * plugins (queued by Claude Code until the session is idle).
+ */
+async function checkUpdate($: EngineInterface, at: { claudeDir: string; marketplace: string }) {
+  if (checking) return
+  checking = true
+  try {
+    const now = new Date(await $.clock.now()).toTimeString().slice(0, 5)
+    const mk = await $.process.run(['claude', 'plugin', 'marketplace', 'update', at.marketplace], { timeoutMs: 120_000 })
+    if (mk.exitCode !== 0) {
+      await setUpdateStatus($, `${now} marketplace non aggiornato: ${(mk.stderr || mk.stdout).trim().split('\n')[0] ?? ''}`)
+      return
+    }
+    const text = await $.fs.read(`${at.claudeDir}/plugins/marketplaces/${at.marketplace}/.claude-plugin/plugin.json`).catch(() => '')
+    let latest = ''
+    try {
+      const v = (JSON.parse(String(text)) as { version?: unknown }).version
+      latest = typeof v === 'string' ? v : ''
+    } catch {
+      latest = ''
+    }
+    const mine = await readVersion($)
+    if (!latest || !mine || !isNewer(latest, mine)) {
+      await setUpdateStatus($, `${now} nessun aggiornamento (v${mine || '?'})`)
+      return
+    }
+    const up = await $.process.run(['claude', 'plugin', 'update', `almods@${at.marketplace}`], { timeoutMs: 180_000 })
+    if (up.exitCode !== 0) {
+      await setUpdateStatus($, `${now} v${latest} non installata: ${(up.stderr || up.stdout).trim().split('\n')[0] ?? ''}`)
+      $.ui.toast(`ALMods v${latest} non installata`)
+      return
+    }
+    await setUpdateStatus($, `${now} v${latest} installata, ricarico i plugin`)
+    $.ui.toast(`ALMods v${latest} installata: ricarico i plugin appena la sessione è ferma`)
+    await $.command.run({ command: 'reload-plugins' }).catch((err: unknown) =>
+      $.ui.toast(`Ricarica non riuscita, usa /reload-plugins: ${err instanceof Error ? err.message : String(err)}`),
+    )
+  } catch (err) {
+    await setUpdateStatus($, `controllo non riuscito: ${err instanceof Error ? err.message : String(err)}`).catch(() => undefined)
+  } finally {
+    checking = false
+  }
+}
+
+/** (Re)starts the periodic check at the stored interval; off, or not installed from a marketplace, it stops. */
+async function startUpdates($: EngineInterface) {
+  updateTimer?.cancel()
+  updateTimer = null
+  const at = installOf($.plugin.root)
+  const stored = (await $.store.get(UPDATE_KEY).catch(() => undefined)) as { minutes?: unknown } | undefined
+  const minutes = typeof stored?.minutes === 'number' && (UPDATE_STEPS as readonly number[]).includes(stored.minutes) ? stored.minutes : 30
+  await update($, updates, x => ({ minutes, status: x?.status ?? '' }))
+  if (!at || minutes === 0) return
+  updateTimer = $.clock.every(minutes * 60_000, () => void checkUpdate($, at))
+}
+
+async function stepUpdates($: EngineInterface, dir: 1 | -1) {
+  const cur = (await read($, updates))?.minutes ?? 30
+  const i = Math.max(0, (UPDATE_STEPS as readonly number[]).indexOf(cur))
+  const minutes = UPDATE_STEPS[(i + dir + UPDATE_STEPS.length) % UPDATE_STEPS.length]!
+  const stored = (await $.store.get(UPDATE_KEY).catch(() => undefined)) as Record<string, unknown> | undefined
+  await $.store.set(UPDATE_KEY, { ...(stored ?? {}), minutes }).catch(() => undefined)
+  await startUpdates($)
 }
 
 // ---------------------------------------------------------------- panels shown
@@ -834,6 +966,11 @@ export const register: Register = (on, options) => {
     await loadSounds($)
     await loadPanels($)
     await loadLimit($)
+    {
+      const at = installOf($.plugin.root)
+      if (at) void setupAutoUpdate($, at)
+      await startUpdates($)
+    }
     const autoOpen = (await $.store.get(PREVIEW_AUTO_KEY).catch(() => undefined)) === true
     await update($, previewAuto, () => autoOpen)
     void refreshSoundFiles($).catch(() => undefined)
@@ -1704,7 +1841,9 @@ export const register: Register = (on, options) => {
 
     // ---- sounds setup page: in place of the dashboard until closed
     if (v.page === 'setup' || v.page === 'suoni') {
-      const [snd, files, limit] = await Promise.all([getSounds($), read($, soundFiles), getLimit($)])
+      const [snd, files, limit, upd] = await Promise.all([getSounds($), read($, soundFiles), getLimit($), read($, updates)])
+      const updOn = (upd?.minutes ?? 30) > 0
+      const at = installOf($.plugin.root)
       const list = listOf<string>(files)
       const tryPlay = async (file: string) => {
         try {
@@ -1807,6 +1946,42 @@ export const register: Register = (on, options) => {
               {`A fine turno, se il contesto ${CTX_ICON} ha superato la soglia, ALMods compatta la chat da solo, come /compact, prima della soglia automatica di Claude Code. ‹ › cambiano la soglia di 5 punti (da ${LIMIT_MIN}% a ${LIMIT_MAX}%); la scelta vale per tutte le sessioni.`}
             </Text>
           </Box>
+          <Box marginTop={1} width={W}>
+            <Text color={C.main} bold>
+              AGGIORNAMENTI
+            </Text>
+          </Box>
+          <Box key="upd-box" flexDirection="column" borderStyle="round" borderColor={updOn && at ? C.gate : C.faint} paddingX={1} marginTop={1} width={W}>
+            <Box justifyContent="space-between">
+              <Text color={updOn && at ? C.gate : C.dim} bold wrap="truncate">
+                controllo periodico
+              </Text>
+              <Box flexShrink={0} columnGap={1}>
+                <Button key="upd-down" plain label="‹" onPress={() => stepUpdates($, -1)} />
+                <Box width={10} justifyContent="center">
+                  <Text color={updOn ? C.text : C.dim} bold>
+                    {updOn ? `ogni ${upd?.minutes} min` : 'spento'}
+                  </Text>
+                </Box>
+                <Button key="upd-up" plain label="›" onPress={() => stepUpdates($, 1)} />
+              </Box>
+            </Box>
+            <Box columnGap={1} width={W - 4} overflow="hidden">
+              <Text dimColor wrap="truncate">
+                {at ? `marketplace ${at.marketplace} · v${pluginVersion || '?'}${upd?.status ? ` · ${upd.status}` : ''}` : 'caricato da cartella (--plugin-dir): nessun aggiornamento'}
+              </Text>
+              {at ? (
+                <Box flexShrink={0}>
+                  <Button key="upd-now" plain label="↻ controlla ora" onPress={() => checkUpdate($, at)} />
+                </Box>
+              ) : null}
+            </Box>
+          </Box>
+          <Box width={W}>
+            <Text color={C.faint} wrap="wrap">
+              Alla prima installazione ALMods attiva l'aggiornamento automatico del suo marketplace, così Claude Code installa l'ultima versione a ogni avvio. Durante la sessione controlla anche ogni tot minuti (‹ › spento, 15, 30, 60): se trova una versione nuova la installa e ricarica i plugin appena la sessione è ferma. La scelta vale per tutte le sessioni.
+            </Text>
+          </Box>
         </Box>
       )
     }
@@ -1868,6 +2043,8 @@ export const register: Register = (on, options) => {
     // A terminal's border row stands apart from the text above it; a graphical surface draws the
     // border flush against it, so the header keeps one row of air there.
     const headGap = isTerminal ? 0 : 1
+    const ver = await readVersion($)
+    const verText = ver ? `v${ver}` : ''
 
     // A line of coloured pieces, drawn as a row of boxes the way the log draws its lines. A Text nesting
     // coloured Texts truncates as one line in a terminal, but the desktop app wraps each nested piece on its
@@ -2881,11 +3058,19 @@ export const register: Register = (on, options) => {
 
     return (
       <Box flexDirection="column" width={W}>
-        {/* Below 40 columns the frame's own title names the pane, so the header starts at the model. */}
+        {/* Below 40 columns the frame's own title names the pane, so the header starts at the model.
+            The mod's version stands at the right, where the room allows it. */}
+        <Box key="head" width={W} justifyContent="space-between">
         {line(
           [
-            W >= 40 ? { spans: [{ text: 'ALMODS', bold: true }, { text: ' ·', color: C.dim, bold: true }] } : null,
-            { spans: [{ text: modelName.toUpperCase(), color: C.main, bold: true }, { text: m.isRunning ? ' AL LAVORO' : ' INATTIVO', bold: true }] },
+            // The name in small capitals after a coloured bar: AL in one colour, MODS in another.
+            {
+              spans: [
+                { text: '▌', color: C.main },
+                { text: 'ᴀʟ', color: C.main, bold: true },
+                { text: 'ᴍᴏᴅꜱ', color: C.agent, bold: true },
+              ],
+            },
             showArchitect
               ? {
                   spans: [
@@ -2896,10 +3081,15 @@ export const register: Register = (on, options) => {
                 }
               : null,
           ],
-          W,
+          verText && W >= 30 ? W - cellWidth(verText) - 1 : W,
           1,
-          'center',
         )}
+        {verText && W >= 30 ? (
+          <Box key="head-ver" flexShrink={0}>
+            <Text color={C.dim}>{verText}</Text>
+          </Box>
+        ) : null}
+        </Box>
         {headGap > 0 ? <Box key="head-gap" height={headGap} /> : null}
         {body}
         {svgLanes}

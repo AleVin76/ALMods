@@ -174,6 +174,9 @@ declare module 'claude-code' {
       previewAuto: boolean
       plans: PlanInfo[]
       touched: TouchedFile[]
+      updates: { minutes: number; status: string }
+      bgTasks: BgTask[]
+      ctxLimit: { on: boolean; pct: number }
     }
   }
 }

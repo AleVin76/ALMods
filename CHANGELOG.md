@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.10
+- Aggiornamenti: alla prima installazione ALMods attiva l'aggiornamento automatico del suo marketplace (Claude Code installa l'ultima versione a ogni avvio); durante la sessione controlla ogni 15/30/60 minuti (predefinito 30, regolabile o spegnibile nella pagina 🔧, con `↻ controlla ora`), installa la versione nuova e lancia `/reload-plugins` appena la sessione è ferma.
+- Dichiarati nel contratto dei tipi gli stati `bgTasks` e `ctxLimit` (la validazione del plugin falliva).
+- Titolo del pannello: `▌ᴀʟᴍᴏᴅꜱ` a sinistra in maiuscoletto, `ᴀʟ` e `ᴍᴏᴅꜱ` in due colori; a destra la versione del plugin. Tolti il modello e `AL LAVORO` / `INATTIVO` (restano nel box PRINCIPALE).
+
 ## 0.2.9
 - Ultima riga del box principale: i tasti diventano icone, `esplora` 📂, `piani` 📋, `setup` 🔧 (ultimo).
 

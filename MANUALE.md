@@ -2,7 +2,8 @@
 
 ALMods è una mod di Claude Code che mostra in un pannello laterale cosa sta facendo la sessione: il
 modello e i suoi consumi, i limiti del piano, la cache, i permessi, i subagenti, i turni e le sessioni
-salvate. Tutti i dati vengono da eventi reali della sessione; niente esce dal computer.
+salvate. Tutti i dati vengono da eventi reali della sessione; niente esce dal computer, salvo il controllo degli
+aggiornamenti, che legge il repository del marketplace (vedi [Setup](#setup)).
 
 È un fork di [Flightdeck](https://github.com/scasella/claude-flightdeck) 0.6.2 (licenza MIT), tradotto
 in italiano e personalizzato.
@@ -42,8 +43,9 @@ compare sopra il prompt come [riepilogo](#riepilogo-sopra-il-prompt). Con il pan
 
 ## Intestazione
 
-In cima: `ALMODS · OPUS 5.5 AL LAVORO` (o `INATTIVO`) e, se c'è un architetto, `· ARCHITETTO IN CONSULTO`
-o `REPERIBILE`. Ogni ruolo ha il suo colore, preso dal tema: il titolo e il bordo dei box usano
+In cima, a sinistra, il nome `▌ᴀʟᴍᴏᴅꜱ` in maiuscoletto dopo una barra colorata (`ᴀʟ` nel colore del modello
+principale, `ᴍᴏᴅꜱ` in quello degli agenti) e, se c'è un architetto, `· ARCHITETTO IN CONSULTO` o `REPERIBILE`;
+a destra la versione del plugin (`v0.2.10`). Il modello e il suo stato sono nel box PRINCIPALE. Ogni ruolo ha il suo colore, preso dal tema: il titolo e il bordo dei box usano
 quello del modello principale, degli agenti, dei permessi o dell'architetto.
 
 I tasti si riconoscono dalla sottolineatura (`compatta`, …); le celle dei pannelli e dei permessi sono tasti per intero.
@@ -309,7 +311,7 @@ esploratore di file.
 
 Pagina delle impostazioni: si apre con il pulsante 🔧, l'ultimo dell'ultima riga del box principale o con
 `/almods setup` (anche `/almods suoni`), e prende il posto della dashboard finché non premi `← pannello`.
-Ha due sezioni: **SUONI** e **CONTESTO**.
+Ha tre sezioni: **SUONI**, **CONTESTO** e **AGGIORNAMENTI**.
 
 ### Suoni
 
@@ -345,6 +347,26 @@ automatica. Il registro segna `compattazione anticipata · contesto 74% ≥ 70%`
 turno, né due volte di fila senza una nuova risposta in mezzo. All'inizio è spenta; la scelta è salvata
 nello store della mod e vale per tutte le sessioni. Per compattare subito, una volta, c'è il pulsante
 `compatta` nel box principale.
+
+### Aggiornamenti
+
+| Comando | Fa |
+| --- | --- |
+| `‹` `›` | cambiano il controllo periodico: spento, ogni 15, 30 (predefinito) o 60 minuti |
+| `↻ controlla ora` | controlla subito |
+
+**Prima installazione.** Alla prima sessione dopo l'installazione da marketplace, ALMods attiva
+l'aggiornamento automatico del suo marketplace (`"autoUpdate": true` in `extraKnownMarketplaces` di
+`~/.claude/settings.json` e in `known_marketplaces.json`), come farebbe *Enable auto-update* in `/plugin`.
+Da lì Claude Code installa l'ultima versione a ogni avvio. Lo fa una volta sola: se poi lo spegni da
+`/plugin`, resta spento. Se l'avevi già impostato tu, acceso o spento, non lo tocca.
+
+**Durante la sessione.** All'intervallo scelto ALMods aggiorna il marketplace (`claude plugin marketplace
+update`) e, se c'è una versione più nuova di quella in uso, la installa (`claude plugin update`) e lancia
+`/reload-plugins`, che Claude Code esegue appena la sessione è ferma. Un avviso dice cosa è successo; sotto
+il titolo del riquadro c'è l'esito dell'ultimo controllo. Il controllo contatta il repository del
+marketplace (GitHub). Con ALMods caricato da cartella (`--plugin-dir`) non c'è niente da aggiornare e il
+riquadro lo dice. La scelta dell'intervallo vale per tutte le sessioni.
 
 ## Riepilogo sopra il prompt
 
