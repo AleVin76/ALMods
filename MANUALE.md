@@ -46,7 +46,7 @@ In cima: `ALMODS · OPUS 5.5 AL LAVORO` (o `INATTIVO`) e, se c'è un architetto,
 o `REPERIBILE`. Ogni ruolo ha il suo colore, preso dal tema: il titolo e il bordo dei box usano
 quello del modello principale, degli agenti, dei permessi o dell'architetto.
 
-I tasti si riconoscono dalla sottolineatura (`esplora`, `piani`, `setup`, `compatta`…); le celle dei pannelli e dei permessi sono tasti per intero.
+I tasti si riconoscono dalla sottolineatura (`compatta`, …); le celle dei pannelli e dei permessi sono tasti per intero.
 
 I pannelli senza nulla da mostrare non occupano spazio: in una sessione senza subagenti vedi solo il box
 principale, le sessioni e il registro. I box stanno uno sotto l'altro, senza linee di collegamento: il
@@ -62,7 +62,7 @@ riga dei pannelli del box principale.
 │ sforzo ▮▮▮▯ high   modo auto   42 req     compatta  $1.84 │
 │ 🧠 ▰▰▰▰▰▱▱▱▱▱▱ 45% 90k/200k  ⏳ ▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱ 48:12    │
 │ 🕔 ▰▰▰▱▱▱▱▱ 19% 14:30 (3:10:00)  📅 ▰▱▱▱ 3% 12/12 09:00 (4g 2:00:00) │
-│ ultima req  ttft 0.8s                  esplora  piani  setup │
+│ ultima req  ttft 0.8s                         📂 📋 🔧 │
 │ ──────────────────────────────────────────────────────── │
 │  agenti      │  task       │  sessioni   │  registro    │
 ╰──────────────────────────────────────────────────────────╯
@@ -243,8 +243,8 @@ successive): le sue righe vanno agli agenti, e la rotellina fa scorrere l'elenco
 
 ## Piani
 
-I piani di sviluppo del progetto corrente. Si aprono con il pulsante `piani` nell'ultima riga del box
-principale, accanto a `setup`, o con `/almods piani`, e prendono il posto della dashboard finché non
+I piani di sviluppo del progetto corrente. Si aprono con il pulsante 📋 nell'ultima riga del box
+principale, accanto a 🔧, o con `/almods piani`, e prendono il posto della dashboard finché non
 premi `← pannello`. Mostrano tre fonti, dalla più recente:
 
 - i **file dei piani nel progetto**: tutta la cartella del progetto viene esplorata (fino a 6 livelli,
@@ -283,7 +283,7 @@ l'elenco scorre con la rotella o le frecce.
 
 ## Esplora
 
-Il pulsante `esplora` nell'ultima riga del box principale (o `/almods esplora`) apre il progetto come in un
+Il pulsante 📂 nell'ultima riga del box principale (o `/almods esplora`) apre il progetto come in un
 esploratore di file.
 
 - **In cima**, gli artefatti pubblicati in questa sessione (`↗`, si aprono nel browser) e i file che l'agente
@@ -307,7 +307,7 @@ esploratore di file.
 
 ## Setup
 
-Pagina delle impostazioni: si apre con il pulsante `setup` nell'ultima riga del box principale o con
+Pagina delle impostazioni: si apre con il pulsante 🔧, l'ultimo dell'ultima riga del box principale o con
 `/almods setup` (anche `/almods suoni`), e prende il posto della dashboard finché non premi `← pannello`.
 Ha due sezioni: **SUONI** e **CONTESTO**.
 

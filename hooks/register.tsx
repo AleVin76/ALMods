@@ -2051,18 +2051,30 @@ export const register: Register = (on, options) => {
               </Text>
             ) : null}
             <Box flexShrink={0} columnGap={inner >= 30 ? 2 : 1}>
-              <Button key="open-explore-btn" plain dimColor label="esplora" onPress={() => setPage('esplora')} />
+              {/* The pages as icons: explore a folder, plans a clipboard, settings a wrench. */}
+              <Button key="open-explore-btn" plain label="esplora" onPress={() => setPage('esplora')}>
+                <Box key="open-explore-box" flexShrink={0}>
+                  <Text>📂</Text>
+                </Box>
+              </Button>
               <Button
                 key="open-plans-btn"
                 plain
-                dimColor
                 label="piani"
                 onPress={async () => {
                   await setPage('piani')
                   await refreshPlans($).catch(() => undefined)
                 }}
-              />
-              <Button key="open-setup-btn" plain dimColor label="setup" onPress={() => setPage('setup')} />
+              >
+                <Box key="open-plans-box" flexShrink={0}>
+                  <Text>📋</Text>
+                </Box>
+              </Button>
+              <Button key="open-setup-btn" plain label="setup" onPress={() => setPage('setup')}>
+                <Box key="open-setup-box" flexShrink={0}>
+                  <Text>🔧</Text>
+                </Box>
+              </Button>
             </Box>
           </Box>
           {/* Which side boxes show: hiding them leaves their rows to the agents. */}
