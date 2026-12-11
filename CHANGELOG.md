@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.14
+- Schede agente: tolto il numero davanti al compito (c'è già `#N` sulla prima riga), che guadagna 3 caratteri. I tasti `1`–`9` espandono ancora la scheda con quel numero.
+
 ## 0.2.13
 - Schede del box AGENTI su tre righe: in alto il numero dell'agente (`#2`) e, a destra, `⏱️` con il tempo di esecuzione seguito dall'indicatore braille (o dallo stato `✓` `✗` `■` a fine lavoro); poi il compito; poi le celle `🧠` │ `📤`. Tipo e modello restano nel dettaglio dell'agente.
 - Corsie (più agenti delle schede): dopo il tempo di ogni agente in corso gira l'indicatore braille.

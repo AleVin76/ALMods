@@ -911,6 +911,11 @@ let exploreDrawn: ExploreDrawn | null = null
  * (with the session log hidden nothing else in the pane scrolls). Null when no lane window is drawn.
  */
 let agentsDrawn: { n: number; rows: number; wheel: boolean } | null = null
+/**
+ * The agent cards as last drawn, in order: keys 1-9 expand the card with that number. A card shows its #N on
+ * its first row, so its description, the Button, carries no hotkey of its own. Empty when no cards are drawn.
+ */
+let cardsDrawn: string[] = []
 /** The permissions families' keys: their Italian initials. */
 const GATE_KEYS: Record<string, Bucket> = { f: 'file', s: 'shell', a: 'other' }
 /** Whether the last drawing held the permissions table: its keys f, s and a then open a family. */
@@ -1484,6 +1489,12 @@ export const register: Register = (on, options) => {
       void update($, view, x => ({ ...normalize(DEFAULT_VIEW, x), gateOpen: normalize(DEFAULT_VIEW, x).gateOpen === fam ? null : fam })).catch(() => {})
       return {}
     }
+    // The cards' numbers, as hotkeys would, without the number drawn before each description.
+    const card = /^[1-9]$/.test(e.key) && !e.ctrl && !e.meta ? cardsDrawn[Number(e.key) - 1] : undefined
+    if (card) {
+      void update($, view, x => ({ ...normalize(DEFAULT_VIEW, x), expanded: normalize(DEFAULT_VIEW, x).expanded === card ? null : card })).catch(() => {})
+      return {}
+    }
     const d = exploreDrawn
     if (!d || e.ctrl || e.meta) return next(e)
     const write = (fn: (v: View) => View) => void update($, view, x => fn(normalize(DEFAULT_VIEW, x))).catch(() => {})
@@ -1567,6 +1578,7 @@ export const register: Register = (on, options) => {
       )
     }
     agentsDrawn = null
+    cardsDrawn = []
     gateDrawn = false
     const hasClient = 'Client' in els
     const hasClock = hasClient && !faulted.has(faultKey(e.surface, 'elapsed.tsx'))
@@ -2671,6 +2683,7 @@ export const register: Register = (on, options) => {
         )
       }
       const shown = cards.slice(-fit)
+      cardsDrawn = shown.map(c => c.id)
       const cardW = Math.max(20, Math.floor((w - (shown.length - 1)) / shown.length))
       return (
         <Box flexDirection="column" width={w}>
@@ -2689,7 +2702,7 @@ export const register: Register = (on, options) => {
                 >
                   {/* Row 1: the agent's number on the left; on the right the time it has run, then the braille spinner while it runs, its mark once it ended. */}
                   <Box key={`card-head-${c.id}`} width={cardW - 4} justifyContent="space-between">
-                    <Text color={c.lastStop === 'max_tokens' ? C.warn : statusColor(c)} bold>{`#${cards.indexOf(c) + 1}`}</Text>
+                    <Text color={c.lastStop === 'max_tokens' ? C.warn : statusColor(c)} bold>{`#${i + 1}`}</Text>
                     <Box flexShrink={0} columnGap={1}>
                       <Text>{TIME_ICON}</Text>
                       {clock(`card-clock-${c.id}`, c.spawnedAt, c.endedAt, C.dim)}
@@ -2697,7 +2710,7 @@ export const register: Register = (on, options) => {
                     </Box>
                   </Box>
                   {/* Row 2: the description, the key that expands the card. */}
-                  <Button key={`card-${c.id}`} plain hotkey={String(i + 1)} label={shorten(cardTitle(c), cardW - 7)} onPress={expandOnPress(c.id)} />
+                  <Button key={`card-${c.id}`} plain label={shorten(cardTitle(c), cardW - 4)} onPress={expandOnPress(c.id)} />
                   {/* Row 3: context and output. */}
                   {c.steps > 0 ? statCells(c, cardW - 4) : <Text dimColor>avvio…</Text>}
                 </Box>

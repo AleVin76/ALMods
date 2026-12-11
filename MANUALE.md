@@ -45,7 +45,7 @@ compare sopra il prompt come [riepilogo](#riepilogo-sopra-il-prompt). Con il pan
 
 In cima, a sinistra, il nome `▌ᴀʟᴍᴏᴅꜱ` in maiuscoletto dopo una barra colorata (`ᴀʟ` nel colore del modello
 principale, `ᴍᴏᴅꜱ` in quello degli agenti) e, se c'è un architetto, `· ARCHITETTO IN CONSULTO` o `REPERIBILE`;
-a destra la versione del plugin (`v0.2.13`). Il modello e il suo stato sono nel box PRINCIPALE. Ogni ruolo ha il suo colore, preso dal tema: il titolo e il bordo dei box usano
+a destra la versione del plugin (`v0.2.14`). Il modello e il suo stato sono nel box PRINCIPALE. Ogni ruolo ha il suo colore, preso dal tema: il titolo e il bordo dei box usano
 quello del modello principale, degli agenti, dei permessi o dell'architetto.
 
 I tasti si riconoscono dalla sottolineatura (`esplora`, …) o sono icone (📦 🖌️ 📂 📋 🔧); le celle dei pannelli e dei permessi sono tasti per intero.
@@ -157,7 +157,7 @@ animate sopra e sotto le schede).
   ```
   1. il numero dell'agente nella sessione (`#2`, in ordine di avvio); a destra `⏱️` e da quanto tempo gira,
      poi l'indicatore braille mentre è in corso, o lo stato quando è finito (`✓` finito, `✗` fallito, `■` fermato);
-  2. il compito (premilo per espandere l'agente);
+  2. il compito, senza numero davanti (premilo, o premi il tasto del numero, per espandere l'agente);
   3. due celle, `🧠` (contesto dell'ultima richiesta, come nel box principale) │ `📤` (token prodotti), con i
      numeri allineati a destra; `avvio…` prima della prima richiesta.
 
