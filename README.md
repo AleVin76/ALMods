@@ -7,9 +7,6 @@ Manuale completo delle sezioni: [MANUALE.md](MANUALE.md).
 
 ## Installazione
 
-Il repository è privato: serve l'accesso in lettura su GitHub e una credenziale git per github.com sul
-computer (chiave SSH, oppure `gh auth login` e poi `gh auth setup-git`).
-
 Al prompt di una sessione Claude Code nel terminale:
 
 ```

@@ -4,3 +4,5 @@ node_modules/
 .DS_Store
 # Kept local: its redaction fixtures look like real keys to a secret scan
 tests/almods.test.ts
+# graphify's knowledge graph of the repo, generated locally
+graphify-out/
