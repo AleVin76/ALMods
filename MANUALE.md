@@ -45,10 +45,10 @@ compare sopra il prompt come [riepilogo](#riepilogo-sopra-il-prompt). Con il pan
 
 In cima, a sinistra, il nome `▌ᴀʟᴍᴏᴅꜱ` in maiuscoletto dopo una barra colorata (`ᴀʟ` nel colore del modello
 principale, `ᴍᴏᴅꜱ` in quello degli agenti) e, se c'è un architetto, `· ARCHITETTO IN CONSULTO` o `REPERIBILE`;
-a destra la versione del plugin (`v0.2.10`). Il modello e il suo stato sono nel box PRINCIPALE. Ogni ruolo ha il suo colore, preso dal tema: il titolo e il bordo dei box usano
+a destra la versione del plugin (`v0.2.11`). Il modello e il suo stato sono nel box PRINCIPALE. Ogni ruolo ha il suo colore, preso dal tema: il titolo e il bordo dei box usano
 quello del modello principale, degli agenti, dei permessi o dell'architetto.
 
-I tasti si riconoscono dalla sottolineatura (`compatta`, …); le celle dei pannelli e dei permessi sono tasti per intero.
+I tasti si riconoscono dalla sottolineatura (`esplora`, …) o sono icone (📦 📂 📋 🔧); le celle dei pannelli e dei permessi sono tasti per intero.
 
 I pannelli senza nulla da mostrare non occupano spazio: in una sessione senza subagenti vedi solo il box
 principale, le sessioni e il registro. I box stanno uno sotto l'altro, senza linee di collegamento: il
@@ -61,7 +61,7 @@ riga dei pannelli del box principale.
 ```
 ╭──────────────────────────────────────────────────────────╮
 │ PRINCIPALE · Opus 5.5                         al lavoro ⠹ │
-│ sforzo ▮▮▮▯ high   modo auto   42 req     compatta  $1.84 │
+│ sforzo ▮▮▮▯ high   modo auto   42 req        📦 ×1  $1.84 │
 │ 🧠 ▰▰▰▰▰▱▱▱▱▱▱ 45% 90k/200k  ⏳ ▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱ 48:12    │
 │ 🕔 ▰▰▰▱▱▱▱▱ 19% 14:30 (3:10:00)  📅 ▰▱▱▱ 3% 12/12 09:00 (4g 2:00:00) │
 │ ultima req  ttft 0.8s                         📂 📋 🔧 │
@@ -77,7 +77,7 @@ riga dei pannelli del box principale.
 | **sforzo** | il livello di ragionamento (effort) dell'ultima richiesta: `low`, `medium`, `high`, `xhigh`/`max` |
 | **modo** | la modalità permessi (`default`, `auto`, `plan`, …) |
 | **req** | le richieste al modello del ciclo principale |
-| **compatta** | compatta subito la chat, come `/compact`, senza aspettare la soglia automatica. Funziona tra un turno e l'altro: mentre il modello lavora è attenuato e premendolo compare un avviso |
+| **📦** | compatta subito la chat, come `/compact`, senza aspettare la soglia automatica. Funziona tra un turno e l'altro: mentre il modello lavora è attenuato e premendolo compare un avviso |
 | **Costo** (a destra) | la spesa stimata della sessione, se il piano la riporta |
 | **pannelli** | una cella per box, nell'ordine in cui i box stanno nel pannello: `agenti`, `task`, `sessioni`, `registro`. L'intera cella è il tasto e accende o spegne il box AGENTI, TASK IN BACKGROUND, SESSIONI o REGISTRO SESSIONE: acceso, la cella è tutta evidenziata; spento, è semplice e attenuata: le righe liberate vanno agli altri box (quelle di sessioni e registro agli agenti); la scelta resta anche nelle sessioni successive. Con AGENTI o TASK spento e del lavoro in corso, a destra della sua cella gira l'indicatore braille. Sotto le 44 colonne le celle vanno su due righe da due, e i nomi si accorciano se serve (`sess.`, `reg.`, `ag.`, `bg.`) |
 | **ultima req** | `ttft`: quanto ha impiegato l'ultima richiesta a dare il primo pezzo di risposta |
@@ -103,8 +103,8 @@ riporta.
 `CLAUDE_CODE_PROMPT_CACHE_TTL`, l'impostazione `promptCacheTtl`, `ENABLE_PROMPT_CACHING_1H`; altrimenti
 1 ora con un abbonamento entro i limiti, 5 minuti negli altri casi.
 
-**Compattazioni.** Dopo una compattazione del contesto compare `🗜️ 1` (una pressa, con il numero di compattazioni) nella riga
-dello sforzo, prima del costo; passandoci sopra con il mouse un riquadro dice cosa conta. `🗜️ ~1` indica che
+**Compattazioni.** Dopo una compattazione del contesto, accanto al tasto 📦 (un pacco) compare il numero di
+compattazioni, `×1`, prima del costo; passandoci sopra con il mouse un riquadro dice cosa conta. `×~1` indica che
 il conteggio è dedotto (vedi [sotto](#cosa-è-dedotto-e-non-misurato)).
 
 ## Architetto
@@ -421,7 +421,7 @@ In `/config`, o in `settings.json` sotto `pluginConfigs["<id>"].options`, dove `
 ## Cosa è dedotto e non misurato
 
 - **Momenti dell'architetto**: dedotti dall'andamento del turno, marcati `(dedotto)`.
-- **Compattazioni stimate** (`🗜️ ~`): dove Claude Code non passa l'evento di compattazione alla mod
+- **Compattazioni stimate** (`~` davanti al numero, `×~1`): dove Claude Code non passa l'evento di compattazione alla mod
   (login Team/Enterprise o impostazioni gestite), una richiesta che trova il contesto svuotato dopo una
   risposta conta come compattazione. Anche un rewind al primo prompt si legge così.
 - **Contesto di un agente** (`🧠`; `ctx` nel riepilogo compatto sopra il prompt): l'intero input dell'ultima richiesta, non un costo.

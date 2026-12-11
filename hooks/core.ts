@@ -349,12 +349,16 @@ export const afterResponse = (u: Usage): Usage => (u.hasFill ? u : { ...u, hasFi
 export const afterCompactHooked = (u: Usage): Usage =>
   u.isCompactHooked ? u : { ...u, isCompactHooked: true, ...(u.isCompactEstimate ? { compactions: 0, lastCompactAt: null, isCompactEstimate: false } : {}) }
 
-/** The compaction icon: a clamp (U+1F5DC, Unicode's COMPRESSION), in its emoji form like the counters' icons. */
-export const COMPACT_ICON = '\u{1F5DC}\uFE0F'
+/** The compaction icon: a package (U+1F4E6), the chat packed small like an archive; it reads better than the grey clamp. */
+export const COMPACT_ICON = '\u{1F4E6}'
 
-/** The compaction count as the pane marks it: `🗜️ 2`, or `🗜️ ~2` when estimated; empty before the first. */
+/** The compaction count as the narrow pane marks it: `📦 2`, or `📦 ~2` when estimated; empty before the first. */
 export const compactMark = (u: Pick<Usage, 'compactions' | 'isCompactEstimate'>) =>
   u.compactions > 0 ? `${COMPACT_ICON} ${u.isCompactEstimate ? '~' : ''}${u.compactions}` : ''
+
+/** The compaction count beside the compact button, whose 📦 it shares: `×2`, or `×~2` when estimated; empty before the first. */
+export const compactCount = (u: Pick<Usage, 'compactions' | 'isCompactEstimate'>) =>
+  u.compactions > 0 ? `×${u.isCompactEstimate ? '~' : ''}${u.compactions}` : ''
 
 /** What the compaction count means, for its tooltip. */
 export const compactHint = (u: Pick<Usage, 'compactions' | 'isCompactEstimate'>) =>

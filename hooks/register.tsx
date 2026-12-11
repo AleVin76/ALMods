@@ -27,6 +27,8 @@ import {
   afterFillRead,
   afterResponse,
   claimCompactRead,
+  COMPACT_ICON,
+  compactCount,
   compactMark,
   compactHint,
   contextFill,
@@ -2164,11 +2166,9 @@ export const register: Register = (on, options) => {
         ? [cells.slice(0, 2), cells.slice(2, 4)].filter(r => r.some(([, p]) => p !== null) || r[0]?.[0] === 'meter-ctx')
         : cells.filter(([k, p]) => p !== null || k === 'meter-ctx').map(c => [c])
       const cost = u.costUsd !== null ? fmtUsd(u.costUsd) : ''
-      // The compaction count sits before the cost; its ~ says when it is estimated.
-      const compact = u.compactions > 0 ? compactMark(u) : ''
-      // The compact button sits before the cost, after the compaction count; dim while a turn runs.
-      const COMPACT_LABEL = 'compatta'
-      const rightW = (compact ? cellWidth(compact) + 2 : 0) + cellWidth(COMPACT_LABEL) + 1 + (cost ? 2 + cellWidth(cost) : 0)
+      // The compact button is the package 📦, dim while a turn runs; the compaction count follows it as ×N, ~ when estimated.
+      const compact = compactCount(u)
+      const rightW = cellWidth(COMPACT_ICON) + (compact ? 1 + cellWidth(compact) : 0) + 1 + (cost ? 2 + cellWidth(cost) : 0)
       const hint = compact ? compactHint(u) : ''
       const hintW = Math.min(inner, cellWidth(hint) + 2)
       return (
@@ -2200,13 +2200,19 @@ export const register: Register = (on, options) => {
             )}
             {rightW > 0 ? (
               <Box flexShrink={0} columnGap={2}>
-                {compact ? (
-                  // A pointer on the count lights its group: the card below it, drawn by the box.
-                  <Box key="compact-mark" hover={{ scope: 'compact-hint' }}>
-                    <Text color={C.amber}>{compact}</Text>
-                  </Box>
-                ) : null}
-                <Button key="compact-now-btn" plain dimColor={m.isRunning} label={COMPACT_LABEL} onPress={() => compactNow($, m.isRunning)} />
+                <Box key="compact-group" flexShrink={0} columnGap={1}>
+                  <Button key="compact-now-btn" plain dimColor={m.isRunning} label="compatta" onPress={() => compactNow($, m.isRunning)}>
+                    <Box key="compact-now-box" flexShrink={0}>
+                      <Text dimColor={m.isRunning}>{COMPACT_ICON}</Text>
+                    </Box>
+                  </Button>
+                  {compact ? (
+                    // A pointer on the count lights its group: the card below it, drawn by the box.
+                    <Box key="compact-mark" hover={{ scope: 'compact-hint' }}>
+                      <Text color={C.amber}>{compact}</Text>
+                    </Box>
+                  ) : null}
+                </Box>
                 {cost ? (
                   <Text color={C.text} bold>
                     {cost}

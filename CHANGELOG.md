@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.11
+- Box principale: il tasto `compatta` diventa l'icona 📦 (un pacco, come un archivio zip); il numero di compattazioni la segue come `×2` (`×~2` se dedotto) invece di ripetere l'icona. Anche nella vista ridotta il conteggio usa 📦 al posto di 🗜️, più visibile.
+
 ## 0.2.10
 - Aggiornamenti: alla prima installazione ALMods attiva l'aggiornamento automatico del suo marketplace (Claude Code installa l'ultima versione a ogni avvio); durante la sessione controlla ogni 15/30/60 minuti (predefinito 30, regolabile o spegnibile nella pagina 🔧, con `↻ controlla ora`), installa la versione nuova e lancia `/reload-plugins` appena la sessione è ferma.
 - Dichiarati nel contratto dei tipi gli stati `bgTasks` e `ctxLimit` (la validazione del plugin falliva).
