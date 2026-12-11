@@ -27,6 +27,7 @@ import {
   afterFillRead,
   afterResponse,
   claimCompactRead,
+  CLEAR_ICON,
   COMPACT_ICON,
   compactCount,
   compactMark,
@@ -700,6 +701,22 @@ async function compactNow($: EngineInterface, isRunning: boolean) {
     $.ui.toast(r.skip ? `Compattazione non eseguita: ${r.skip}` : 'Chat compattata.')
   } catch (err) {
     $.ui.toast(`Compattazione non riuscita: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
+/**
+ * Starts a new conversation, as `/clear` does; the old one stays in `/resume`. Between turns only, like
+ * compacting: while the model works the press says so rather than queueing a clear behind the turn.
+ */
+async function clearNow($: EngineInterface, isRunning: boolean) {
+  if (isRunning) {
+    $.ui.toast('Pulizia possibile solo tra un turno e l’altro: aspetta che il modello finisca.')
+    return
+  }
+  try {
+    await $.command.run({ command: 'clear' })
+  } catch (err) {
+    $.ui.toast(`Pulizia non riuscita, usa /clear: ${err instanceof Error ? err.message : String(err)}`)
   }
 }
 
@@ -2168,7 +2185,8 @@ export const register: Register = (on, options) => {
       const cost = u.costUsd !== null ? fmtUsd(u.costUsd) : ''
       // The compact button is the package 📦, dim while a turn runs; the compaction count follows it as ×N, ~ when estimated.
       const compact = compactCount(u)
-      const rightW = cellWidth(COMPACT_ICON) + (compact ? 1 + cellWidth(compact) : 0) + 1 + (cost ? 2 + cellWidth(cost) : 0)
+      // The clear button, a paintbrush, follows the compact group: a new conversation, as /clear.
+      const rightW = cellWidth(COMPACT_ICON) + (compact ? 1 + cellWidth(compact) : 0) + 2 + cellWidth(CLEAR_ICON) + 1 + (cost ? 2 + cellWidth(cost) : 0)
       const hint = compact ? compactHint(u) : ''
       const hintW = Math.min(inner, cellWidth(hint) + 2)
       return (
@@ -2213,6 +2231,11 @@ export const register: Register = (on, options) => {
                     </Box>
                   ) : null}
                 </Box>
+                <Button key="clear-now-btn" plain dimColor={m.isRunning} label="clear" onPress={() => clearNow($, m.isRunning)}>
+                  <Box key="clear-now-box" flexShrink={0}>
+                    <Text dimColor={m.isRunning}>{CLEAR_ICON}</Text>
+                  </Box>
+                </Button>
                 {cost ? (
                   <Text color={C.text} bold>
                     {cost}

@@ -45,10 +45,10 @@ compare sopra il prompt come [riepilogo](#riepilogo-sopra-il-prompt). Con il pan
 
 In cima, a sinistra, il nome `▌ᴀʟᴍᴏᴅꜱ` in maiuscoletto dopo una barra colorata (`ᴀʟ` nel colore del modello
 principale, `ᴍᴏᴅꜱ` in quello degli agenti) e, se c'è un architetto, `· ARCHITETTO IN CONSULTO` o `REPERIBILE`;
-a destra la versione del plugin (`v0.2.11`). Il modello e il suo stato sono nel box PRINCIPALE. Ogni ruolo ha il suo colore, preso dal tema: il titolo e il bordo dei box usano
+a destra la versione del plugin (`v0.2.12`). Il modello e il suo stato sono nel box PRINCIPALE. Ogni ruolo ha il suo colore, preso dal tema: il titolo e il bordo dei box usano
 quello del modello principale, degli agenti, dei permessi o dell'architetto.
 
-I tasti si riconoscono dalla sottolineatura (`esplora`, …) o sono icone (📦 📂 📋 🔧); le celle dei pannelli e dei permessi sono tasti per intero.
+I tasti si riconoscono dalla sottolineatura (`esplora`, …) o sono icone (📦 🖌️ 📂 📋 🔧); le celle dei pannelli e dei permessi sono tasti per intero.
 
 I pannelli senza nulla da mostrare non occupano spazio: in una sessione senza subagenti vedi solo il box
 principale, le sessioni e il registro. I box stanno uno sotto l'altro, senza linee di collegamento: il
@@ -61,7 +61,7 @@ riga dei pannelli del box principale.
 ```
 ╭──────────────────────────────────────────────────────────╮
 │ PRINCIPALE · Opus 5.5                         al lavoro ⠹ │
-│ sforzo ▮▮▮▯ high   modo auto   42 req        📦 ×1  $1.84 │
+│ sforzo ▮▮▮▯ high   modo auto   42 req    📦 ×1  🖌️  $1.84 │
 │ 🧠 ▰▰▰▰▰▱▱▱▱▱▱ 45% 90k/200k  ⏳ ▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱ 48:12    │
 │ 🕔 ▰▰▰▱▱▱▱▱ 19% 14:30 (3:10:00)  📅 ▰▱▱▱ 3% 12/12 09:00 (4g 2:00:00) │
 │ ultima req  ttft 0.8s                         📂 📋 🔧 │
@@ -78,6 +78,7 @@ riga dei pannelli del box principale.
 | **modo** | la modalità permessi (`default`, `auto`, `plan`, …) |
 | **req** | le richieste al modello del ciclo principale |
 | **📦** | compatta subito la chat, come `/compact`, senza aspettare la soglia automatica. Funziona tra un turno e l'altro: mentre il modello lavora è attenuato e premendolo compare un avviso |
+| **🖌️** | pulisce la chat, come `/clear`: inizia una conversazione nuova (quella vecchia resta in `/resume`). Come 📦, funziona tra un turno e l'altro: mentre il modello lavora è attenuato e premendolo compare un avviso |
 | **Costo** (a destra) | la spesa stimata della sessione, se il piano la riporta |
 | **pannelli** | una cella per box, nell'ordine in cui i box stanno nel pannello: `agenti`, `task`, `sessioni`, `registro`. L'intera cella è il tasto e accende o spegne il box AGENTI, TASK IN BACKGROUND, SESSIONI o REGISTRO SESSIONE: acceso, la cella è tutta evidenziata; spento, è semplice e attenuata: le righe liberate vanno agli altri box (quelle di sessioni e registro agli agenti); la scelta resta anche nelle sessioni successive. Con AGENTI o TASK spento e del lavoro in corso, a destra della sua cella gira l'indicatore braille. Sotto le 44 colonne le celle vanno su due righe da due, e i nomi si accorciano se serve (`sess.`, `reg.`, `ag.`, `bg.`) |
 | **ultima req** | `ttft`: quanto ha impiegato l'ultima richiesta a dare il primo pezzo di risposta |

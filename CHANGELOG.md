@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.12
+- Box principale: accanto al tasto 📦 un nuovo tasto 🖌️ (pennello) esegue `/clear` e inizia una conversazione nuova; come 📦, funziona solo tra un turno e l'altro.
+
 ## 0.2.11
 - Box principale: il tasto `compatta` diventa l'icona 📦 (un pacco, come un archivio zip); il numero di compattazioni la segue come `×2` (`×~2` se dedotto) invece di ripetere l'icona. Anche nella vista ridotta il conteggio usa 📦 al posto di 🗜️, più visibile.
 

@@ -352,6 +352,9 @@ export const afterCompactHooked = (u: Usage): Usage =>
 /** The compaction icon: a package (U+1F4E6), the chat packed small like an archive; it reads better than the grey clamp. */
 export const COMPACT_ICON = '\u{1F4E6}'
 
+/** The clear button's icon: a paintbrush (U+1F58C), in its emoji form; it runs `/clear`. */
+export const CLEAR_ICON = '\u{1F58C}\uFE0F'
+
 /** The compaction count as the narrow pane marks it: `📦 2`, or `📦 ~2` when estimated; empty before the first. */
 export const compactMark = (u: Pick<Usage, 'compactions' | 'isCompactEstimate'>) =>
   u.compactions > 0 ? `${COMPACT_ICON} ${u.isCompactEstimate ? '~' : ''}${u.compactions}` : ''
