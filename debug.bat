@@ -1,0 +1,1 @@
+claude --plugin-dir "%~dp0"
