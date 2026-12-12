@@ -841,6 +841,30 @@ export const cellWidth = (s: string) =>
   }, 0)
 
 /**
+ * A folder's path in `room` cells, split for colouring: `head` is the path up to the folder, `name` the
+ * folder. The whole path when it fits, else the root and its first level with `…` for the folders between
+ * (`C:\\Users\\…\\ALMods`), else `…` and the folder, else the folder cut at its end. The separator is the
+ * path's own.
+ */
+export const shortPath = (path: string, room: number): { head: string; name: string } => {
+  const trimmed = path.replace(/(?<=.)[\\/]+$/, '')
+  const sep = trimmed.includes('\\') ? '\\' : '/'
+  const parts = trimmed.split(/[\\/]+/)
+  const name = parts[parts.length - 1] ?? ''
+  if (parts.length < 2 || !name) return { head: '', name: shorten(trimmed, room) }
+  const fits = (head: string) => cellWidth(head) + cellWidth(name) <= room
+  const whole = parts.slice(0, -1).join(sep) + sep
+  if (fits(whole)) return { head: whole, name }
+  if (parts.length > 3) {
+    const lead = `${parts[0]}${sep}${parts[1]}${sep}…${sep}`
+    if (fits(lead)) return { head: lead, name }
+  }
+  const dots = `…${sep}`
+  if (fits(dots)) return { head: dots, name }
+  return { head: '', name: shorten(name, room) }
+}
+
+/**
  * How many pieces of a line fit in `room` cells, in order from the start: each piece is `lead` extra cells
  * then `width`, and pieces sit `gap` cells apart. The rest are left out, as the legend's items are.
  */

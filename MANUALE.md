@@ -45,7 +45,9 @@ compare sopra il prompt come [riepilogo](#riepilogo-sopra-il-prompt). Con il pan
 
 In cima, a sinistra, il nome `▌ᴀʟᴍᴏᴅꜱ` in maiuscoletto dopo una barra colorata (`ᴀʟ` nel colore del modello
 principale, `ᴍᴏᴅꜱ` in quello degli agenti) e, se c'è un architetto, `· ARCHITETTO IN CONSULTO` o `REPERIBILE`;
-a destra la versione del plugin (`v0.2.14`). Il modello e il suo stato sono nel box PRINCIPALE. Ogni ruolo ha il suo colore, preso dal tema: il titolo e il bordo dei box usano
+a destra la versione del plugin (`v0.2.15`). Sotto, dopo la stessa barra, la cartella della sessione: il path
+che la precede è tenue e, se non entra, si accorcia in mezzo (`C:\Users\…\ALMods`, poi `…\ALMods`); il nome della
+cartella è in grassetto. Il modello e il suo stato sono nel box PRINCIPALE. Ogni ruolo ha il suo colore, preso dal tema: il titolo e il bordo dei box usano
 quello del modello principale, degli agenti, dei permessi o dell'architetto.
 
 I tasti si riconoscono dalla sottolineatura (`esplora`, …) o sono icone (📦 🖌️ 📂 📋 🔧); le celle dei pannelli e dei permessi sono tasti per intero.

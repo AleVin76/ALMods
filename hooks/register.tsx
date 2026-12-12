@@ -20,6 +20,7 @@ import {
   applyStep,
   bucketOf,
   cellWidth,
+  shortPath,
   piecesThatFit,
   cardTitle,
   afterCompactHooked,
@@ -2075,7 +2076,9 @@ export const register: Register = (on, options) => {
     // border flush against it, so the header keeps one row of air there.
     const headGap = isTerminal ? 0 : 1
     const ver = await readVersion($)
-    const verText = ver ? `v${ver}` : ''
+    // A trailing space keeps the version off the frame.
+    const verText = ver ? `v${ver} ` : ''
+    const cwdPath = await $.session.cwd().catch(() => '')
 
     // A line of coloured pieces, drawn as a row of boxes the way the log draws its lines. A Text nesting
     // coloured Texts truncates as one line in a terminal, but the desktop app wraps each nested piece on its
@@ -2905,12 +2908,12 @@ export const register: Register = (on, options) => {
     const sideRows = (expandedCard ? 8 : 0) + (lp.length ? 1 : 0) + sessRows + prevRows + taskRows
     // Everything stacked but the agents and the log: the header, the main box with its last three lines,
     // the architect, the gate.
-    const stackRows = 1 + headGap + 8 + (showArchitect ? 6 : 0) + 6 + (v.gateOpen ? 5 : 0) + sideRows
+    const stackRows = (cwdPath ? 2 : 1) + headGap + 8 + (showArchitect ? 6 : 0) + 6 + (v.gateOpen ? 5 : 0) + sideRows
     // The agents take what is left once the log keeps its 4 lines (its gap, frame and title are 4 more);
     // side by side they share their column only with the boxes under them. Their box's frame, title and
     // time axis take 4 rows.
     const logMin = v.hideLog ? 0 : 8
-    const laneRows = Math.max(3, (isWide ? bodyRows - 1 - headGap - sideRows : bodyRows - stackRows) - logMin - 4)
+    const laneRows = Math.max(3, (isWide ? bodyRows - (cwdPath ? 2 : 1) - headGap - sideRows : bodyRows - stackRows) - logMin - 4)
     const isLanes = cards.length > cardsFit((isWide ? colW : W) - 4, cfg.maxCards)
     const agentRows = v.hideAgents || cards.length === 0 ? 0 : isLanes ? 4 + Math.min(cards.length, laneRows) : 8
     const used = stackRows + 1 + agentRows + 3
@@ -3132,6 +3135,29 @@ export const register: Register = (on, options) => {
           </Box>
         ) : null}
         </Box>
+        {/* The session's folder under the name: the path before it faint, shortened in the middle when it
+            doesn't fit; the folder itself in the text colour. */}
+        {cwdPath
+          ? (() => {
+              const cp = shortPath(cwdPath, W - 1)
+              return (
+                <Box key="head-cwd" width={W}>
+                  {line(
+                    [
+                      {
+                        spans: [
+                          { text: '▌', color: C.main },
+                          ...(cp.head ? [{ text: cp.head, color: C.dim }] : []),
+                          { text: cp.name, color: C.text, bold: true },
+                        ],
+                      },
+                    ],
+                    W,
+                  )}
+                </Box>
+              )
+            })()
+          : null}
         {headGap > 0 ? <Box key="head-gap" height={headGap} /> : null}
         {body}
         {svgLanes}

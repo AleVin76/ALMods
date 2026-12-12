@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.15
+- Intestazione: sotto il nome, la cartella della sessione. Il path prima della cartella è tenue e, se non entra, si accorcia in mezzo (`C:\Users\…\ALMods`); il nome della cartella è in grassetto nel colore del testo.
+- Uno spazio dopo la versione, che non tocca più il bordo.
+
 ## 0.2.14
 - Schede agente: tolto il numero davanti al compito (c'è già `#N` sulla prima riga), che guadagna 3 caratteri. I tasti `1`–`9` espandono ancora la scheda con quel numero.
 
