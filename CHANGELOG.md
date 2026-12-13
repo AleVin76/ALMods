@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.16
+- Intestazione: sotto il nome, una riga con la root del progetto (nome in grassetto, colore del modello principale) e la cartella corrente (nome in grassetto, colore degli agenti); le cartelle intermedie diventano `…` (`C:\PRJ\ALMods\…\tests`). Se coincidono, solo la root.
+
 ## 0.2.15
 - Intestazione: sotto il nome, la cartella della sessione. Il path prima della cartella è tenue e, se non entra, si accorcia in mezzo (`C:\Users\…\ALMods`); il nome della cartella è in grassetto nel colore del testo.
 - Uno spazio dopo la versione, che non tocca più il bordo.

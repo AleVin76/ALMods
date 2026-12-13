@@ -865,6 +865,33 @@ export const shortPath = (path: string, room: number): { head: string; name: str
 }
 
 /**
+ * The project's root and the session's current folder on one line, in `room` cells: the path before the
+ * root (`head`, shortened as shortPath does), the root's name, then what leads to the current folder
+ * (`mid`: the separator, or `\\…\\` for the folders between) and its name (`cur`). `mid` and `cur` are
+ * empty when the two are the same folder; a current folder outside the root follows it after ` → `.
+ */
+export const projectPath = (root: string, cwd: string, room: number): { head: string; root: string; mid: string; cur: string } => {
+  const base = root || cwd
+  const norm = (x: string) => x.replace(/\\/g, '/').replace(/(?<=.)\/+$/, '')
+  const nocase = /^[a-z]:/i.test(norm(base))
+  const key = (x: string) => (nocase ? norm(x).toLowerCase() : norm(x))
+  const sep = base.includes('\\') ? '\\' : '/'
+  let mid = ''
+  let cur = ''
+  if (root && cwd && key(root) !== key(cwd)) {
+    const r = key(root)
+    const inside = key(cwd).startsWith(r.endsWith('/') ? r : `${r}/`)
+    const rel = inside ? norm(cwd).slice(norm(root).replace(/\/$/, '').length).split('/').filter(Boolean) : []
+    cur = (inside ? rel[rel.length - 1] : norm(cwd).split('/').filter(Boolean).pop()) ?? ''
+    mid = !inside ? ' → ' : rel.length > 1 ? `${sep}…${sep}` : sep
+    if (!cur) mid = ''
+  }
+  const tail = cellWidth(mid) + cellWidth(cur)
+  const p = shortPath(base, Math.max(1, room - tail))
+  return { head: p.head, root: p.name, mid, cur }
+}
+
+/**
  * How many pieces of a line fit in `room` cells, in order from the start: each piece is `lead` extra cells
  * then `width`, and pieces sit `gap` cells apart. The rest are left out, as the legend's items are.
  */
