@@ -45,7 +45,7 @@ compare sopra il prompt come [riepilogo](#riepilogo-sopra-il-prompt). Con il pan
 
 In cima, a sinistra, il nome `▌ᴀʟᴍᴏᴅꜱ` in maiuscoletto dopo una barra colorata (`ᴀʟ` nel colore del modello
 principale, `ᴍᴏᴅꜱ` in quello degli agenti) e, se c'è un architetto, `· ARCHITETTO IN CONSULTO` o `REPERIBILE`;
-a destra la versione del plugin (`v0.2.16`). Sotto, dopo la stessa barra, una sola riga con la root del progetto e il path
+a destra la versione del plugin (`v0.2.17`). Sotto, dopo la stessa barra, una sola riga con la root del progetto e il path
 corrente: il path prima della root è tenue e, se non entra, si accorcia in mezzo (`C:\Users\…\ALMods`, poi `…\ALMods`);
 il nome della root è in grassetto nel colore del modello principale. Se la sessione lavora in una sottocartella, segue
 il nome della cartella corrente in grassetto nel colore degli agenti, con `…` al posto delle cartelle intermedie
@@ -170,7 +170,9 @@ animate sopra e sotto le schede).
   temporale, che va dall'avvio del primo agente (ora scritta sotto, a sinistra: `└ 14:02`) a adesso
   (`ora ┘`). `━` è il tempo in cui l'agente è stato attivo, dall'avvio alla fine (o ad adesso se è in
   corso), `·` il tempo prima e dopo; il colore è lo stato (quello degli agenti se in corso, verde finito, rosso
-  fallito). A destra della barra, la durata dell'agente e, mentre è in corso, l'indicatore braille.
+  fallito). La riga comincia dal compito (in grassetto quello espanso sotto); a destra della barra, la
+  durata dell'agente in una cella fissa e poi, mentre è in corso, l'indicatore braille, a fine lavoro lo stato
+  (`✓` `✗` `■`). La barra prende tutte le colonne che restano.
 - Le corsie prendono tutte le righe lasciate dagli altri box. Se gli agenti sono di più, l'elenco
   **scorre**: `▲` `▼` nell'intestazione (con `3-12/20`, le righe visibili), barra di scorrimento a
   destra; con il registro spento anche la rotellina. Finché non scorri resta sugli agenti più recenti.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.17
+- Corsie: tolta la colonna di stato davanti al compito; lo stato (`✓` `✗` `■`) va nella cella dell'indicatore braille, a destra del tempo. L'agente espanso ha il compito in grassetto al posto di `▶`.
+- Corsie: la durata ha una cella fissa di 5 colonne e la barra prende tutto lo spazio restante (prima avanzavano 2-3 colonne a destra).
+
 ## 0.2.16
 - Intestazione: sotto il nome, una riga con la root del progetto (nome in grassetto, colore del modello principale) e la cartella corrente (nome in grassetto, colore degli agenti); le cartelle intermedie diventano `…` (`C:\PRJ\ALMods\…\tests`). Se coincidono, solo la root.
 

@@ -2638,11 +2638,13 @@ export const register: Register = (on, options) => {
       }
       if (useLanes) {
         agentsDrawn = { n, rows, wheel: !!v.hideLog }
-        // A lane is its glyph, a label, the bar, a clock and the spinner of a running agent: below 36 columns
-        // the label narrows, below 38 the bar, so a 24-column pane still holds it.
+        // A lane is a label, the bar, a clock in a fixed five-column cell and one status cell: the spinner
+        // while the agent runs, its mark once it ended. The bar takes every column the others leave; below
+        // 32 columns the label narrows, so a 24-column pane still holds it.
         // A scrolling window keeps two columns at the right for its scrollbar.
-        const labelW = Math.min(17, Math.max(5, w - 19))
-        const barW = Math.max(4, w - 13 - labelW - (isScroll ? 2 : 0))
+        const CLOCK_W = 5
+        const labelW = Math.min(17, Math.max(5, w - 15))
+        const barW = Math.max(4, w - labelW - CLOCK_W - 4 - (isScroll ? 2 : 0))
         // One time axis for every agent, shown or not: from the first one's start to now.
         const geo = lanes(cards, now, barW)
         const axisFrom = Math.min(...cards.map(c => c.spawnedAt).filter(t => t > 0), now)
@@ -2655,11 +2657,13 @@ export const register: Register = (on, options) => {
               const isViewed = viewed === c.id
               return (
                 <Box columnGap={1} width={w}>
-                  <Text color={statusColor(c)} bold={isViewed}>
-                    {isViewed ? '▶' : glyph(c)}
-                  </Text>
+                  {/* The lane open below is its label in bold, in the agents' colour. */}
                   <Box width={labelW} flexShrink={0}>
-                    <Button key={`card-${c.id}`} plain {...(j < 9 ? { hotkey: String(j + 1) } : {})} label={shorten(cardTitle(c), labelW - 3)} onPress={expandOnPress(c.id)} />
+                    <Button key={`card-${c.id}`} plain {...(j < 9 ? { hotkey: String(j + 1) } : {})} onPress={expandOnPress(c.id)}>
+                      <Text underline bold={isViewed} {...(isViewed ? { color: C.agent } : {})}>
+                        {shorten(cardTitle(c), labelW - 3)}
+                      </Text>
+                    </Button>
                   </Box>
                   <Box flexShrink={0}>
                     <Text>
@@ -2668,9 +2672,17 @@ export const register: Register = (on, options) => {
                       <Text color={C.faint}>{'·'.repeat(gm?.after ?? 0)}</Text>
                     </Text>
                   </Box>
-                  {clock(`lane-clock-${c.id}`, c.spawnedAt, c.endedAt, C.dim)}
-                  {/* After the time, the braille spinner while the agent runs; its cell stays when it ended, so the lanes line up. */}
-                  {spin(`spin-lane-${c.id}`, c.status === 'running', C.agent)}
+                  <Box key={`lane-clock-cell-${c.id}`} width={CLOCK_W} flexShrink={0} justifyContent="flex-end">
+                    {clock(`lane-clock-${c.id}`, c.spawnedAt, c.endedAt, C.dim)}
+                  </Box>
+                  {/* After the time, the braille spinner while the agent runs, its mark once it ended. */}
+                  {c.status === 'running' ? (
+                    spin(`spin-lane-${c.id}`, true, C.agent)
+                  ) : (
+                    <Box key={`lane-mark-${c.id}`} width={1} flexShrink={0}>
+                      <Text color={statusColor(c)}>{glyph(c)}</Text>
+                    </Box>
+                  )}
                   {isScroll ? (
                     <Box key={`lane-sb-${c.id}`} flexGrow={1} justifyContent="flex-end">
                       <Text color={C.faint}>{thumb && j >= thumb.start && j < thumb.start + thumb.size ? '┃' : '│'}</Text>
@@ -2681,7 +2693,7 @@ export const register: Register = (on, options) => {
             })}
             {/* The axis under the bars: ━ is the time an agent ran, · the time it did not, from the first start to now. */}
             <Box key="lanes-axis" columnGap={1}>
-              <Box width={2 + labelW} flexShrink={0} />
+              <Box width={labelW} flexShrink={0} />
               <Box width={barW} flexShrink={0} justifyContent="space-between">
                 <Text color={C.faint}>{barW >= 14 ? `└ ${fmtClock(axisFrom).slice(0, 5)}` : '└'}</Text>
                 <Text color={C.faint}>{barW >= 14 ? 'ora ┘' : '┘'}</Text>
