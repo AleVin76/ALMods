@@ -190,16 +190,17 @@ Il lavoro che la conversazione principale lascia girare in background, in un box
 ```
 ╭──────────────────────────────────────────────────────────╮
 │ TASK IN BACKGROUND · 1 in corso                        ⠹ │
-│ ◐ sh  Avvia il server di sviluppo                  4m12s │
-│ ✓ mon Attende la fine della build                  1m03s │
+│ sh  Avvia il server di sviluppo                  4m12s ⠋ │
+│ mon Attende la fine della build                  1m03s ✓ │
 ╰──────────────────────────────────────────────────────────╯
 ```
 
 - **Cosa compare**: i comandi shell mandati in background (`sh`, Bash o PowerShell con
   `run_in_background` o `ctrl+b`), i monitor (`mon`) e i workflow (`wf`). I subagenti in background
   restano nel box AGENTI.
-- **Righe**: prima quelli in corso, poi gli ultimi finiti, al massimo 6. `◐` in corso, `✓` finito,
-  `✗` fallito, `■` fermato; a destra da quanto gira, o quanto è durato.
+- **Righe**: prima quelli in corso, poi gli ultimi finiti, al massimo 6. A destra da quanto gira, o
+  quanto è durato, in una cella fissa di 5 colonne; dopo il tempo l'indicatore braille mentre il task è
+  in corso, poi come è finito: `✓` finito, `✗` fallito, `■` fermato.
 - **Fine**: arriva con la notifica che Claude Code manda quando il task termina, o quando viene fermato
   (`TaskStop`).
 - Il box compare solo quando c'è almeno un task. Si spegne con la cella `task` nella riga dei pannelli: spento,

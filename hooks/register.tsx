@@ -2786,7 +2786,6 @@ export const register: Register = (on, options) => {
             const mk = mark(x)
             return (
               <Box key={`task-${x.id}`} columnGap={1} width={iw} overflow="hidden">
-                <Text color={mk.c}>{mk.g}</Text>
                 <Box width={3} flexShrink={0}>
                   <Text color={C.faint}>{kindTag(x)}</Text>
                 </Box>
@@ -2795,7 +2794,17 @@ export const register: Register = (on, options) => {
                     {x.label || x.id}
                   </Text>
                 </Box>
-                <Box flexShrink={0}>{clock(`task-clock-${x.id}`, x.startedAt, x.endedAt, C.dim)}</Box>
+                <Box key={`task-clock-cell-${x.id}`} width={5} flexShrink={0} justifyContent="flex-end">
+                  {clock(`task-clock-${x.id}`, x.startedAt, x.endedAt, C.dim)}
+                </Box>
+                {/* After the time, the braille spinner while the task runs, its mark once it ended. */}
+                {x.status === 'running' ? (
+                  spin(`spin-task-${x.id}`, true, C.main)
+                ) : (
+                  <Box key={`task-mark-${x.id}`} width={1} flexShrink={0}>
+                    <Text color={mk.c}>{mk.g}</Text>
+                  </Box>
+                )}
               </Box>
             )
           })}

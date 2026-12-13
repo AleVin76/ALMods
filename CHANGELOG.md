@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.18
+- Task in background: tolta la colonna di stato davanti al tipo; dopo il tempo (cella fissa di 5 colonne) l'indicatore braille mentre il task è in corso, poi lo stato (`✓` `✗` `■`) al suo posto.
+
 ## 0.2.17
 - Corsie: tolta la colonna di stato davanti al compito; lo stato (`✓` `✗` `■`) va nella cella dell'indicatore braille, a destra del tempo. L'agente espanso ha il compito in grassetto al posto di `▶`.
 - Corsie: la durata ha una cella fissa di 5 colonne e la barra prende tutto lo spazio restante (prima avanzavano 2-3 colonne a destra).
