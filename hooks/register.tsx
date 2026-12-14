@@ -53,6 +53,7 @@ import {
   isAdvising,
   isLoopActive,
   kTokens,
+  outTokens,
   lanes,
   laneTop,
   laneScroll,
@@ -2644,7 +2645,13 @@ export const register: Register = (on, options) => {
         // A scrolling window keeps two columns at the right for its scrollbar.
         const CLOCK_W = 5
         const labelW = Math.min(17, Math.max(5, w - 15))
-        const barW = Math.max(4, w - labelW - CLOCK_W - 4 - (isScroll ? 2 : 0))
+        const spanW = Math.max(4, w - labelW - CLOCK_W - 4 - (isScroll ? 2 : 0))
+        // The output tokens (`↓ 69.4k tk`) take the right end of the bar's room, one width for every lane
+        // so the bars line up; when the room is too short for them the bar keeps it all.
+        const tokText = (c: AgentCard) => (c.steps > 0 ? outTokens(c.out) : '')
+        const tokW = Math.max(0, ...cards.slice(top, top + rows).map(c => cellWidth(tokText(c))))
+        const hasTok = tokW > 0 && spanW - tokW - 1 >= 8
+        const barW = hasTok ? spanW - tokW - 1 : spanW
         // One time axis for every agent, shown or not: from the first one's start to now.
         const geo = lanes(cards, now, barW)
         const axisFrom = Math.min(...cards.map(c => c.spawnedAt).filter(t => t > 0), now)
@@ -2672,6 +2679,11 @@ export const register: Register = (on, options) => {
                       <Text color={C.faint}>{'·'.repeat(gm?.after ?? 0)}</Text>
                     </Text>
                   </Box>
+                  {hasTok ? (
+                    <Box key={`lane-tok-${c.id}`} width={tokW} flexShrink={0} justifyContent="flex-end">
+                      <Text dimColor>{tokText(c)}</Text>
+                    </Box>
+                  ) : null}
                   <Box key={`lane-clock-cell-${c.id}`} width={CLOCK_W} flexShrink={0} justifyContent="flex-end">
                     {clock(`lane-clock-${c.id}`, c.spawnedAt, c.endedAt, C.dim)}
                   </Box>

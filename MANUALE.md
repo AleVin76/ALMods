@@ -172,7 +172,9 @@ animate sopra e sotto le schede).
   corso), `·` il tempo prima e dopo; il colore è lo stato (quello degli agenti se in corso, verde finito, rosso
   fallito). La riga comincia dal compito (in grassetto quello espanso sotto); a destra della barra, la
   durata dell'agente in una cella fissa e poi, mentre è in corso, l'indicatore braille, a fine lavoro lo stato
-  (`✓` `✗` `■`). La barra prende tutte le colonne che restano.
+  (`✓` `✗` `■`). In fondo allo spazio della barra, i token ricevuti dall'agente (`↓ 69.4k tk`), in una
+  colonna della stessa larghezza per tutte le corsie; se la barra resterebbe sotto le 8 colonne non compaiono.
+  La barra prende tutte le colonne che restano.
 - Le corsie prendono tutte le righe lasciate dagli altri box. Se gli agenti sono di più, l'elenco
   **scorre**: `▲` `▼` nell'intestazione (con `3-12/20`, le righe visibili), barra di scorrimento a
   destra; con il registro spento anche la rotellina. Finché non scorri resta sugli agenti più recenti.

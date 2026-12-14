@@ -246,6 +246,10 @@ export const shorten = (s: string, n: number) => {
 export const kTokens = (n: number) =>
   n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n)
 
+/** Output tokens as a lane shows them, like Claude Code's own list: `↓ 69.4k tk`, one decimal from 1k up. */
+export const outTokens = (n: number) =>
+  `↓ ${n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(Math.max(0, Math.round(n)))} tk`
+
 export const fmtDuration = (ms: number) => {
   const s = Math.max(0, Math.round(ms / 1000))
   if (s < 60) return `${s}s`

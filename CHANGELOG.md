@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.19
+- Corsie: in fondo allo spazio della barra, i token ricevuti dall'agente (`↓ 69.4k tk`, come nell'elenco di Claude Code), allineati in una colonna comune; la barra si accorcia di quanto serve e li omette se resterebbe sotto le 8 colonne.
+
 ## 0.2.18
 - Task in background: tolta la colonna di stato davanti al tipo; dopo il tempo (cella fissa di 5 colonne) l'indicatore braille mentre il task è in corso, poi lo stato (`✓` `✗` `■`) al suo posto.
 
