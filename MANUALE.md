@@ -174,7 +174,8 @@ animate sopra e sotto le schede).
   Review the parser                          avvio…  0:03 ⠹
   ```
   il compito (in grassetto quello espanso sotto) prende tutte le colonne che restano; poi contesto,
-  token inviati e ricevuti (come sulla scheda, con un decimale) in colonne allineate a destra, la durata
+  token inviati e ricevuti (come sulla scheda, con un decimale) in colonne: le icone in colonna, i numeri
+  allineati a destra; la durata
   in una cella fissa e infine l'indicatore braille mentre è in corso, a fine lavoro lo stato (`✓` `✗` `■`).
   Se il compito resterebbe sotto le 12 colonne cadono, nell'ordine, `🧠`, `↑` e la durata.
 - Le corsie prendono tutte le righe lasciate dagli altri box. Se gli agenti sono di più, l'elenco
@@ -182,7 +183,8 @@ animate sopra e sotto le schede).
   destra; con il registro spento anche la rotellina. Finché non scorri resta sugli agenti più recenti.
 - Tasti **`1`–`9`** (o un click su scheda o corsia): espandono un agente con il compito completo, tipo,
   modello, stato e passi, `🧠 45.2k contesto │ ↑ 1.2M inviati │ ↓ 69.4k ricevuti` (senza i nomi, o
-  senza `🧠` e `↑`, se il box è stretto), le ultime 3 chiamate di tool e
+  senza `🧠` e `↑`, se il box è stretto), `↗ apri la trascrizione`, che porta la trascrizione dell'agente nella
+  vista principale come l'elenco dei task di Claude Code (`↩ torna alla sessione` per tornare), le ultime 3 chiamate di tool e
   l'inizio della risposta.
 - Mentre guardi la trascrizione di un agente, la sua scheda ha il bordo doppio e il registro mostra
   solo le sue righe.

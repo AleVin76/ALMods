@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.21
+- Corsie: in ogni colonna l'icona a sinistra e il numero allineato a destra, così `🧠` `↑` `↓` stanno in colonna.
+- Dettaglio dell'agente: `↗ apri la trascrizione` porta la trascrizione dell'agente nella vista principale; `↩ torna alla sessione` riporta alla conversazione.
+
 ## 0.2.20
 - Agenti: oltre al contesto (`🧠`) e ai token ricevuti (`↓`, prima `📤`), i token inviati (`↑`: input e cache di tutte le richieste, sommati).
 - Corsie: tolta la barra del tempo e l'asse sotto; il compito prende lo spazio, seguito da `🧠` `↑` `↓` in colonne allineate, durata e stato. Nei box stretti cadono `🧠`, poi `↑`, poi la durata.

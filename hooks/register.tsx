@@ -2676,12 +2676,13 @@ export const register: Register = (on, options) => {
         // A scrolling window keeps two columns at the right for its scrollbar.
         const CLOCK_W = 5
         const shownCards = cards.slice(top, top + rows)
-        const colW = (f: (c: AgentCard) => string) => Math.max(0, ...shownCards.filter(c => c.steps > 0).map(c => cellWidth(f(c))))
+        // Each column is its icon at the left and the count right-aligned, so the icons stand in one column.
+        const started = shownCards.filter(c => c.steps > 0)
         const all = [
-          { key: 'ctx', text: (c: AgentCard) => `${CTX_ICON} ${tok1(c.ctx)}` },
-          { key: 'sent', text: (c: AgentCard) => `↑ ${tok1(c.sent)}` },
-          { key: 'out', text: (c: AgentCard) => `↓ ${tok1(c.out)}` },
-        ].map(x => ({ ...x, w: colW(x.text) }))
+          { key: 'ctx', icon: CTX_ICON, value: (c: AgentCard) => tok1(c.ctx) },
+          { key: 'sent', icon: '↑', value: (c: AgentCard) => tok1(c.sent) },
+          { key: 'out', icon: '↓', value: (c: AgentCard) => tok1(c.out) },
+        ].map(x => ({ ...x, w: started.length === 0 ? 0 : cellWidth(x.icon) + 1 + Math.max(...started.map(c => cellWidth(x.value(c)))) }))
         const fixed = 1 + 1 + (isScroll ? 2 : 0)
         let cols = all.filter(x => x.w > 0)
         let hasClock = true
@@ -2713,8 +2714,9 @@ export const register: Register = (on, options) => {
                     <Box key={`lane-stats-${c.id}`} width={sw} flexShrink={0} justifyContent="flex-end" columnGap={1}>
                       {c.steps > 0 ? (
                         cols.map(x => (
-                          <Box key={`lane-${x.key}-${c.id}`} width={x.w} flexShrink={0} justifyContent="flex-end">
-                            <Text dimColor>{x.text(c)}</Text>
+                          <Box key={`lane-${x.key}-${c.id}`} width={x.w} flexShrink={0} justifyContent="space-between">
+                            <Text>{x.icon}</Text>
+                            <Text dimColor>{x.value(c)}</Text>
                           </Box>
                         ))
                       ) : (
@@ -2793,6 +2795,12 @@ export const register: Register = (on, options) => {
             {expandedCard.description || expandedCard.type}
           </Text>
           <Text dimColor wrap="truncate">{`${expandedCard.type} · ${prettyModel(expandedCard.model)} · ${STATUS_IT[expandedCard.status]} · ${expandedCard.steps} passi`}</Text>
+          {/* The agent's own transcript in the main view, as Claude Code's tasks list opens it, and the way back. */}
+          {viewed === expandedCard.id ? (
+            <Button key={`agent-back-${expandedCard.id}`} plain label={w < 32 ? '↩ sessione' : '↩ torna alla sessione'} onPress={() => $.ui.view({})} />
+          ) : (
+            <Button key={`agent-open-${expandedCard.id}`} plain label={w < 32 ? '↗ trascrizione' : '↗ apri la trascrizione'} onPress={() => $.ui.view({ agentId: expandedCard.id })} />
+          )}
           {/* Context, tokens sent and received, by name. */}
           {expandedCard.steps > 0 ? statCells(expandedCard, w - 4) : null}
           {expandedCard.tools.length === 0 ? <Text color={C.faint}>nessuna chiamata</Text> : null}
@@ -2975,7 +2983,7 @@ export const register: Register = (on, options) => {
     const sessRows = ss.length > 0 && !v.hideSessions ? 3 + shownSessions.length : 0
     const prevRows = pv.length > 0 ? 3 + pv.length : 0
     const taskRows = tk.length > 0 && !v.hideTasks ? 3 + Math.min(tk.length, TASK_ROWS) : 0
-    const sideRows = (expandedCard ? 8 : 0) + (lp.length ? 1 : 0) + sessRows + prevRows + taskRows
+    const sideRows = (expandedCard ? 9 : 0) + (lp.length ? 1 : 0) + sessRows + prevRows + taskRows
     // Everything stacked but the agents and the log: the header, the main box with its last three lines,
     // the architect, the gate.
     const stackRows = headRows + headGap + 8 + (showArchitect ? 6 : 0) + 6 + (v.gateOpen ? 5 : 0) + sideRows
