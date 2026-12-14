@@ -83,6 +83,7 @@ export const normalizeCard = (stored: unknown): AgentCard =>
       spawnedAt: 0,
       endedAt: null,
       ctx: 0,
+      sent: 0,
       out: 0,
       steps: 0,
       lastStop: null,
@@ -246,9 +247,13 @@ export const shorten = (s: string, n: number) => {
 export const kTokens = (n: number) =>
   n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n)
 
-/** Output tokens as a lane shows them, like Claude Code's own list: `↓ 69.4k tk`, one decimal from 1k up. */
-export const outTokens = (n: number) =>
-  `↓ ${n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(Math.max(0, Math.round(n)))} tk`
+/** Tokens with one decimal from 1k up, as a lane and the agent's detail write them: `69.4k`, `1.2M`. */
+export const tok1 = (n: number) =>
+  n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(Math.max(0, Math.round(n)))
+
+/** Tokens as short as a card's row needs: `512`, `69k`, `1.2M`, `12M`. */
+export const tokShort = (n: number) =>
+  n >= 10_000_000 ? `${Math.round(n / 1_000_000)}M` : n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(Math.max(0, Math.round(n)))
 
 export const fmtDuration = (ms: number) => {
   const s = Math.max(0, Math.round(ms / 1000))
@@ -414,8 +419,6 @@ export const ICON_7D = '📅'
 
 /** The icon drawn in place of the `ctx` label. */
 export const CTX_ICON = '🧠'
-/** The tokens an agent has written: its answer and its tool calls. */
-export const OUT_ICON = '📤'
 /** The time an agent has run, before its clock on a card. */
 export const TIME_ICON = '⏱️'
 
@@ -741,7 +744,7 @@ export const receiptOf = (t: Turn, o: { durationMs: number; agentsSince: number;
 
 type StepUsage = { input_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number; output_tokens?: number } | null
 
-/** A card after one of its model requests: its context is the latest step's whole input; output adds up. */
+/** A card after one of its model requests: its context is the latest step's whole input; tokens sent and output add up. */
 export const applyStep = (c: AgentCard, s: { model: string; usage: StepUsage; stopReason: string | null }): AgentCard => {
   const u = s.usage ?? {}
   const ctx = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0)
@@ -750,6 +753,7 @@ export const applyStep = (c: AgentCard, s: { model: string; usage: StepUsage; st
     model: c.model || s.model,
     steps: c.steps + 1,
     ctx: ctx > 0 ? ctx : c.ctx,
+    sent: c.sent + ctx,
     out: c.out + (u.output_tokens ?? 0),
     lastStop: s.stopReason,
   }

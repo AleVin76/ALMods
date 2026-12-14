@@ -53,7 +53,8 @@ import {
   isAdvising,
   isLoopActive,
   kTokens,
-  outTokens,
+  tok1,
+  tokShort,
   lanes,
   laneTop,
   laneScroll,
@@ -87,7 +88,6 @@ import {
   BUCKET_IT,
   CTX_ICON,
   TIME_ICON,
-  OUT_ICON,
   MOMENT_IT,
   STATUS_IT,
   WHO_GATE,
@@ -2578,20 +2578,50 @@ export const register: Register = (on, options) => {
         {agentsBody(w - 4)}
       </Box>
     )
-    // Context and output as two cells of a table: the icon on the left, the count on the right, a rule between.
-    const statCells = (c: AgentCard, iw: number, at = 'card') => {
-      const cellW = Math.floor((iw - 1) / 2)
-      const cell = (key: string, icon: string, value: number, pad: { paddingLeft?: number; paddingRight?: number }) => (
-        <Box key={key} width={cellW} flexShrink={0} justifyContent="space-between" overflow="hidden" {...pad}>
-          <Text>{icon}</Text>
-          <Text dimColor>{kTokens(value)}</Text>
+    // Context, tokens sent and tokens received on one row of a card: `🧠45k ↑1.2M ↓69k`, spread over its width.
+    // Where the three do not fit, the context goes first.
+    const statRow = (c: AgentCard, iw: number) => {
+      let parts = [
+        { key: 'ctx', text: `${CTX_ICON}${tokShort(c.ctx)}` },
+        { key: 'sent', text: `↑${tokShort(c.sent)}` },
+        { key: 'out', text: `↓${tokShort(c.out)}` },
+      ]
+      const width = () => parts.reduce((t, x) => t + cellWidth(x.text), 0) + parts.length - 1
+      while (parts.length > 1 && width() > iw) parts = parts.slice(1)
+      return (
+        <Box key={`card-stats-${c.id}`} width={iw} justifyContent="space-between">
+          {parts.map(x => (
+            <Text key={`card-${x.key}-${c.id}`} dimColor>
+              {x.text}
+            </Text>
+          ))}
         </Box>
       )
+    }
+    // The agent's detail: the three values as cells with their names, a rule between; without the names
+    // where those do not fit, and in a narrow pane without the context, then the tokens sent.
+    const statCells = (c: AgentCard, iw: number) => {
+      const named = [
+        { key: 'ctx', icon: CTX_ICON, value: tok1(c.ctx), name: 'contesto' },
+        { key: 'sent', icon: '↑', value: tok1(c.sent), name: 'inviati' },
+        { key: 'out', icon: '↓', value: tok1(c.out), name: 'ricevuti' },
+      ]
+      // Each cell and the ` │ ` between: with names, without, then the context and the tokens sent dropped.
+      const need = (xs: typeof named, names: boolean) => xs.reduce((t, x) => t + cellWidth(`${x.icon} ${names ? `${x.value} ${x.name}` : x.value}`), 0) + (xs.length - 1) * 3
+      const hasNames = need(named, true) <= iw
+      let shown = named
+      while (!hasNames && shown.length > 1 && need(shown, false) > iw) shown = shown.slice(1)
       return (
-        <Box key={`${at}-stats-${c.id}`} width={iw}>
-          {cell(`${at}-ctx-${c.id}`, CTX_ICON, c.ctx, { paddingRight: 1 })}
-          <Text color={C.faint}>│</Text>
-          {cell(`${at}-out-${c.id}`, OUT_ICON, c.out, { paddingLeft: 1 })}
+        <Box key={`expanded-stats-${c.id}`} width={iw} columnGap={1}>
+          {shown.map((x, i) => (
+            <Box key={`expanded-${x.key}-${c.id}`} flexShrink={0} columnGap={1}>
+              {i > 0 ? <Text color={C.faint}>│</Text> : null}
+              <Text>
+                <Text>{`${x.icon} `}</Text>
+                <Text dimColor>{hasNames ? `${x.value} ${x.name}` : x.value}</Text>
+              </Text>
+            </Box>
+          ))}
         </Box>
       )
     }
@@ -2639,32 +2669,39 @@ export const register: Register = (on, options) => {
       }
       if (useLanes) {
         agentsDrawn = { n, rows, wheel: !!v.hideLog }
-        // A lane is a label, the bar, a clock in a fixed five-column cell and one status cell: the spinner
-        // while the agent runs, its mark once it ended. The bar takes every column the others leave; below
-        // 32 columns the label narrows, so a 24-column pane still holds it.
+        // A lane is the agent's task, then context, tokens sent and tokens received in columns of their own,
+        // the clock in a fixed five-column cell and one status cell: the spinner while the agent runs, its
+        // mark once it ended. The task takes every column the others leave; when it would fall under 12,
+        // the context goes first, then the tokens sent, then the clock.
         // A scrolling window keeps two columns at the right for its scrollbar.
         const CLOCK_W = 5
-        const labelW = Math.min(17, Math.max(5, w - 15))
-        const spanW = Math.max(4, w - labelW - CLOCK_W - 4 - (isScroll ? 2 : 0))
-        // The output tokens (`↓ 69.4k tk`) take the right end of the bar's room, one width for every lane
-        // so the bars line up; when the room is too short for them the bar keeps it all.
-        const tokText = (c: AgentCard) => (c.steps > 0 ? outTokens(c.out) : '')
-        const tokW = Math.max(0, ...cards.slice(top, top + rows).map(c => cellWidth(tokText(c))))
-        const hasTok = tokW > 0 && spanW - tokW - 1 >= 8
-        const barW = hasTok ? spanW - tokW - 1 : spanW
-        // One time axis for every agent, shown or not: from the first one's start to now.
-        const geo = lanes(cards, now, barW)
-        const axisFrom = Math.min(...cards.map(c => c.spawnedAt).filter(t => t > 0), now)
+        const shownCards = cards.slice(top, top + rows)
+        const colW = (f: (c: AgentCard) => string) => Math.max(0, ...shownCards.filter(c => c.steps > 0).map(c => cellWidth(f(c))))
+        const all = [
+          { key: 'ctx', text: (c: AgentCard) => `${CTX_ICON} ${tok1(c.ctx)}` },
+          { key: 'sent', text: (c: AgentCard) => `↑ ${tok1(c.sent)}` },
+          { key: 'out', text: (c: AgentCard) => `↓ ${tok1(c.out)}` },
+        ].map(x => ({ ...x, w: colW(x.text) }))
+        const fixed = 1 + 1 + (isScroll ? 2 : 0)
+        let cols = all.filter(x => x.w > 0)
+        let hasClock = true
+        const hasStart = shownCards.some(c => c.steps === 0)
+        const statsW = () => Math.max(cols.reduce((t, x) => t + x.w + 1, 0) - 1, hasStart ? cellWidth('avvio…') : 0, 0)
+        const room = () => w - fixed - (hasClock ? CLOCK_W + 1 : 0) - (statsW() > 0 ? statsW() + 1 : 0)
+        if (room() < 12) cols = cols.filter(x => x.key !== 'ctx')
+        if (room() < 12) cols = cols.filter(x => x.key !== 'sent')
+        if (room() < 12) hasClock = false
+        const sw = statsW()
+        const labelW = Math.max(4, w - fixed - (hasClock ? CLOCK_W + 1 : 0) - (sw > 0 ? sw + 1 : 0))
         const thumb = isScroll ? scrollThumb(top, n, rows) : null
         return (
           <Box flexDirection="column" width={w}>
             {header}
-            {cards.slice(top, top + rows).map((c, j) => {
-              const gm = geo[top + j]
+            {shownCards.map((c, j) => {
               const isViewed = viewed === c.id
               return (
                 <Box columnGap={1} width={w}>
-                  {/* The lane open below is its label in bold, in the agents' colour. */}
+                  {/* The lane open below is its task in bold, in the agents' colour. */}
                   <Box width={labelW} flexShrink={0}>
                     <Button key={`card-${c.id}`} plain {...(j < 9 ? { hotkey: String(j + 1) } : {})} onPress={expandOnPress(c.id)}>
                       <Text underline bold={isViewed} {...(isViewed ? { color: C.agent } : {})}>
@@ -2672,21 +2709,24 @@ export const register: Register = (on, options) => {
                       </Text>
                     </Button>
                   </Box>
-                  <Box flexShrink={0}>
-                    <Text>
-                      <Text color={C.faint}>{'·'.repeat(gm?.before ?? 0)}</Text>
-                      <Text color={statusColor(c)}>{'━'.repeat(gm?.bar ?? 1)}</Text>
-                      <Text color={C.faint}>{'·'.repeat(gm?.after ?? 0)}</Text>
-                    </Text>
-                  </Box>
-                  {hasTok ? (
-                    <Box key={`lane-tok-${c.id}`} width={tokW} flexShrink={0} justifyContent="flex-end">
-                      <Text dimColor>{tokText(c)}</Text>
+                  {sw > 0 ? (
+                    <Box key={`lane-stats-${c.id}`} width={sw} flexShrink={0} justifyContent="flex-end" columnGap={1}>
+                      {c.steps > 0 ? (
+                        cols.map(x => (
+                          <Box key={`lane-${x.key}-${c.id}`} width={x.w} flexShrink={0} justifyContent="flex-end">
+                            <Text dimColor>{x.text(c)}</Text>
+                          </Box>
+                        ))
+                      ) : (
+                        <Text color={C.faint}>avvio…</Text>
+                      )}
                     </Box>
                   ) : null}
-                  <Box key={`lane-clock-cell-${c.id}`} width={CLOCK_W} flexShrink={0} justifyContent="flex-end">
-                    {clock(`lane-clock-${c.id}`, c.spawnedAt, c.endedAt, C.dim)}
-                  </Box>
+                  {hasClock ? (
+                    <Box key={`lane-clock-cell-${c.id}`} width={CLOCK_W} flexShrink={0} justifyContent="flex-end">
+                      {clock(`lane-clock-${c.id}`, c.spawnedAt, c.endedAt, C.dim)}
+                    </Box>
+                  ) : null}
                   {/* After the time, the braille spinner while the agent runs, its mark once it ended. */}
                   {c.status === 'running' ? (
                     spin(`spin-lane-${c.id}`, true, C.agent)
@@ -2703,14 +2743,6 @@ export const register: Register = (on, options) => {
                 </Box>
               )
             })}
-            {/* The axis under the bars: ━ is the time an agent ran, · the time it did not, from the first start to now. */}
-            <Box key="lanes-axis" columnGap={1}>
-              <Box width={labelW} flexShrink={0} />
-              <Box width={barW} flexShrink={0} justifyContent="space-between">
-                <Text color={C.faint}>{barW >= 14 ? `└ ${fmtClock(axisFrom).slice(0, 5)}` : '└'}</Text>
-                <Text color={C.faint}>{barW >= 14 ? 'ora ┘' : '┘'}</Text>
-              </Box>
-            </Box>
           </Box>
         )
       }
@@ -2743,8 +2775,8 @@ export const register: Register = (on, options) => {
                   </Box>
                   {/* Row 2: the description, the key that expands the card. */}
                   <Button key={`card-${c.id}`} plain label={shorten(cardTitle(c), cardW - 4)} onPress={expandOnPress(c.id)} />
-                  {/* Row 3: context and output. */}
-                  {c.steps > 0 ? statCells(c, cardW - 4) : <Text dimColor>avvio…</Text>}
+                  {/* Row 3: context, tokens sent, tokens received. */}
+                  {c.steps > 0 ? statRow(c, cardW - 4) : <Text dimColor>avvio…</Text>}
                 </Box>
               )
             })}
@@ -2761,8 +2793,8 @@ export const register: Register = (on, options) => {
             {expandedCard.description || expandedCard.type}
           </Text>
           <Text dimColor wrap="truncate">{`${expandedCard.type} · ${prettyModel(expandedCard.model)} · ${STATUS_IT[expandedCard.status]} · ${expandedCard.steps} passi`}</Text>
-          {/* The same two cells as on a card, no wider than a few cards' worth so the counts stay by their icons. */}
-          {expandedCard.steps > 0 ? statCells(expandedCard, Math.min(w - 4, 33), 'expanded') : null}
+          {/* Context, tokens sent and received, by name. */}
+          {expandedCard.steps > 0 ? statCells(expandedCard, w - 4) : null}
           {expandedCard.tools.length === 0 ? <Text color={C.faint}>nessuna chiamata</Text> : null}
           {expandedCard.tools.map(n => (
             <Text color={n.isError ? C.warn : C.text} wrap="truncate">
@@ -2948,12 +2980,12 @@ export const register: Register = (on, options) => {
     // the architect, the gate.
     const stackRows = headRows + headGap + 8 + (showArchitect ? 6 : 0) + 6 + (v.gateOpen ? 5 : 0) + sideRows
     // The agents take what is left once the log keeps its 4 lines (its gap, frame and title are 4 more);
-    // side by side they share their column only with the boxes under them. Their box's frame, title and
-    // time axis take 4 rows.
+    // side by side they share their column only with the boxes under them. Their box's frame and title
+    // take 3 rows.
     const logMin = v.hideLog ? 0 : 8
-    const laneRows = Math.max(3, (isWide ? bodyRows - headRows - headGap - sideRows : bodyRows - stackRows) - logMin - 4)
+    const laneRows = Math.max(3, (isWide ? bodyRows - headRows - headGap - sideRows : bodyRows - stackRows) - logMin - 3)
     const isLanes = cards.length > cardsFit((isWide ? colW : W) - 4, cfg.maxCards)
-    const agentRows = v.hideAgents || cards.length === 0 ? 0 : isLanes ? 4 + Math.min(cards.length, laneRows) : 8
+    const agentRows = v.hideAgents || cards.length === 0 ? 0 : isLanes ? 3 + Math.min(cards.length, laneRows) : 8
     const used = stackRows + 1 + agentRows + 3
     const nLog = logRows(bodyRows, used)
     const allLines = viewed ? lines.filter(l => l.agentId === viewed) : lines

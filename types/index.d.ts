@@ -77,6 +77,8 @@ export type AgentCard = {
   endedAt: number | null
   /** The agent's context now: input + cache read + cache write of its latest step. */
   ctx: number
+  /** Tokens sent, summed over its steps: each step's input + cache read + cache write. */
+  sent: number
   /** Output tokens summed over its steps. */
   out: number
   steps: number

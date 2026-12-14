@@ -156,30 +156,33 @@ animate sopra e sotto le schede).
   ╭──────────────────╮
   │ #2     ⏱️ 1:23 ⠹ │
   │ Map the call si… │
-  │ 🧠 12k │ 📤 3k    │
+  │ 🧠12k ↑88k    ↓3k │
   ╰──────────────────╯
   ```
   1. il numero dell'agente nella sessione (`#2`, in ordine di avvio); a destra `⏱️` e da quanto tempo gira,
      poi l'indicatore braille mentre è in corso, o lo stato quando è finito (`✓` finito, `✗` fallito, `■` fermato);
   2. il compito, senza numero davanti (premilo, o premi il tasto del numero, per espandere l'agente);
-  3. due celle, `🧠` (contesto dell'ultima richiesta, come nel box principale) │ `📤` (token prodotti), con i
-     numeri allineati a destra; `avvio…` prima della prima richiesta.
+  3. su una riga, `🧠` il contesto dell'ultima richiesta (come nel box principale), `↑` i token inviati
+     (input e cache di tutte le richieste, sommati), `↓` i token ricevuti (sommati); se non entrano
+     cade prima `🧠`. `avvio…` prima della prima richiesta.
 
   Tipo e modello sono nel dettaglio dell'agente. Numero e bordo rossi se ha esaurito i token di risposta (`max_tokens`).
-- **Corsie**: con più agenti delle schede, ognuno diventa una riga con una barra su un unico asse
-  temporale, che va dall'avvio del primo agente (ora scritta sotto, a sinistra: `└ 14:02`) a adesso
-  (`ora ┘`). `━` è il tempo in cui l'agente è stato attivo, dall'avvio alla fine (o ad adesso se è in
-  corso), `·` il tempo prima e dopo; il colore è lo stato (quello degli agenti se in corso, verde finito, rosso
-  fallito). La riga comincia dal compito (in grassetto quello espanso sotto); a destra della barra, la
-  durata dell'agente in una cella fissa e poi, mentre è in corso, l'indicatore braille, a fine lavoro lo stato
-  (`✓` `✗` `■`). In fondo allo spazio della barra, i token ricevuti dall'agente (`↓ 69.4k tk`), in una
-  colonna della stessa larghezza per tutte le corsie; se la barra resterebbe sotto le 8 colonne non compaiono.
-  La barra prende tutte le colonne che restano.
+- **Corsie**: con più agenti delle schede, ognuno diventa una riga:
+  ```
+  Write the parser tests      🧠 45.2k ↑ 1.2M ↓ 69.4k  1:42 ✓
+  Implement the parser        🧠 61.7k ↑ 2.4M ↓102.3k  4:05 ⠙
+  Review the parser                          avvio…  0:03 ⠹
+  ```
+  il compito (in grassetto quello espanso sotto) prende tutte le colonne che restano; poi contesto,
+  token inviati e ricevuti (come sulla scheda, con un decimale) in colonne allineate a destra, la durata
+  in una cella fissa e infine l'indicatore braille mentre è in corso, a fine lavoro lo stato (`✓` `✗` `■`).
+  Se il compito resterebbe sotto le 12 colonne cadono, nell'ordine, `🧠`, `↑` e la durata.
 - Le corsie prendono tutte le righe lasciate dagli altri box. Se gli agenti sono di più, l'elenco
   **scorre**: `▲` `▼` nell'intestazione (con `3-12/20`, le righe visibili), barra di scorrimento a
   destra; con il registro spento anche la rotellina. Finché non scorri resta sugli agenti più recenti.
 - Tasti **`1`–`9`** (o un click su scheda o corsia): espandono un agente con il compito completo, tipo,
-  modello, stato e passi, le due celle `🧠` │ `📤` come sulla scheda, le ultime 3 chiamate di tool e
+  modello, stato e passi, `🧠 45.2k contesto │ ↑ 1.2M inviati │ ↓ 69.4k ricevuti` (senza i nomi, o
+  senza `🧠` e `↑`, se il box è stretto), le ultime 3 chiamate di tool e
   l'inizio della risposta.
 - Mentre guardi la trascrizione di un agente, la sua scheda ha il bordo doppio e il registro mostra
   solo le sue righe.

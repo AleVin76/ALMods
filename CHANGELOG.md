@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.20
+- Agenti: oltre al contesto (`🧠`) e ai token ricevuti (`↓`, prima `📤`), i token inviati (`↑`: input e cache di tutte le richieste, sommati).
+- Corsie: tolta la barra del tempo e l'asse sotto; il compito prende lo spazio, seguito da `🧠` `↑` `↓` in colonne allineate, durata e stato. Nei box stretti cadono `🧠`, poi `↑`, poi la durata.
+- Schede: i tre valori su una riga (`🧠45k ↑1.2M ↓69k`).
+- Dettaglio dell'agente: `🧠 45.2k contesto │ ↑ 1.2M inviati │ ↓ 69.4k ricevuti`.
+
 ## 0.2.19
 - Corsie: in fondo allo spazio della barra, i token ricevuti dall'agente (`↓ 69.4k tk`, come nell'elenco di Claude Code), allineati in una colonna comune; la barra si accorcia di quanto serve e li omette se resterebbe sotto le 8 colonne.
 
