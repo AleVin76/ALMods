@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.30
+- Titoli dei box (architetto, agenti, sessioni, registro, famiglie dei permessi) nel colore principale del tema.
+- Il tasto "aggiorna" di sessioni e piani diventa l'icona 🔄.
+- Permessi: i totali (`■ 12 consentiti  ■ 3 tu  ✗ 0 negati`) prendono il posto della riga "PERMESSI · verifiche", con il numero di controlli a destra; le celle `file` `shell` `altro` stanno sotto una linea, come quelle dei pannelli.
+
 ## 0.2.29
 - Permessi: le celle `file` `shell` `altro` hanno lo stesso aspetto di quelle dei pannelli (agenti, task, …): spente attenuate, accese piene del colore principale del tema.
 

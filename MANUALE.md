@@ -58,7 +58,7 @@ nel secondo colore del tema (blu, quello degli agenti).
 I tasti si riconoscono dalla sottolineatura (`esplora`, …) o sono icone (📦 🖌️ 📂 📋 🔧); le celle dei pannelli e dei permessi sono tasti per intero.
 
 I pannelli senza nulla da mostrare non occupano spazio: in una sessione senza subagenti vedi solo il box
-principale, le sessioni e il registro. I box di una colonna condividono **una sola cornice**: il titolo
+principale, le sessioni e il registro. I titoli dei box sono nel colore principale del tema. I box di una colonna condividono **una sola cornice**: il titolo
 del primo sta sul bordo superiore, e dove due box si toccano una sola riga divisoria porta il titolo del
 successivo (`├─ AGENTI · 2 in corso ──── ▲ ▼ ─┤`), con a destra stato, posizione e frecce. Così ogni box
 costa una riga invece di tre. Affiancati, ogni colonna ha la sua cornice e il registro una sua, sotto. Il
@@ -139,7 +139,8 @@ corrisponde al pattern `architectPattern` (per default `advisor|architect`).
 
 In fondo al box PRINCIPALE, separati da una linea, appena c'è almeno una verifica.
 
-Ogni verifica di permesso su una chiamata di tool è un quadratino:
+La prima riga sono i totali (`■ 12 consentiti  ■ 3 tu  ✗ 0 negati`, solo numeri se non c'è posto), con a
+destra il numero di controlli. Sotto, ogni verifica di permesso su una chiamata di tool è un quadratino:
 
 | Segno | Significato |
 | --- | --- |
@@ -149,7 +150,7 @@ Ogni verifica di permesso su una chiamata di tool è un quadratino:
 | ✗ **rosso** | negato |
 | tenue | la verifica è avvenuta dentro un subagente |
 
-Sotto: i totali (`12 consentiti · 3 tu · 0 negati`) e una tabella con una cella per famiglia di tool:
+Sotto, dopo una linea come per le celle dei pannelli, una tabella con una cella per famiglia di tool:
 **file** (lettura, scrittura, ricerca), **shell** (Bash, PowerShell), **altro**, ciascuna con il nome a
 sinistra e il numero di verifiche allineato a destra (sotto le 39 colonne una riga per famiglia). Mentre il
 modello lavora, nell'angolo in alto a destra gira l'indicatore braille, come nel box principale.
@@ -283,7 +284,7 @@ nelle sessioni successive.
 | --- | --- |
 | Data e ora | ultima modifica della sessione |
 | `⟲ titolo` | il titolo che le hai dato (`/rename`), altrimenti quello generato da Claude Code, altrimenti il primo prompt. **Un click la riprende**, come fa `/resume` |
-| `aggiorna` | rilegge l'elenco |
+| 🔄 | rilegge l'elenco |
 
 La ripresa funziona tra un turno e l'altro; durante un turno compare un avviso. Da riga di comando:
 `/almods sessioni` elenca le sessioni numerate, `/almods riprendi N` riprende la numero N.
@@ -351,7 +352,7 @@ In un file di piano i passi si leggono, nell'ordine:
 6. per un file di TODO (`TODO`, `attività aperte` nel titolo): ogni voce principale delle sezioni è da fare,
    tranne quelle che iniziano con `Corretto`, `Fatto`, `Risolto`.
 
-Senza nessuno di questi compare `nessun passo`. La riga grigia è la riga `Stato:` del file, se c'è. `aggiorna` rilegge tutto. Nel terminale
+Senza nessuno di questi compare `nessun passo`. La riga grigia è la riga `Stato:` del file, se c'è. 🔄 rilegge tutto. Nel terminale
 l'elenco scorre con la rotella o le frecce.
 
 ## Esplora

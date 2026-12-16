@@ -1955,7 +1955,7 @@ export const register: Register = (on, options) => {
               PIANI · progetto
             </Text>
             <Box flexShrink={0} columnGap={2}>
-              <Button key="plans-refresh" plain dimColor label="aggiorna" onPress={() => refreshPlans($)} />
+              <Button key="plans-refresh" plain dimColor label="🔄" onPress={() => refreshPlans($)} />
               <Button key="plans-back" plain label="← pannello" onPress={() => setPage('dash')} />
             </Box>
           </Box>
@@ -2551,7 +2551,7 @@ export const register: Register = (on, options) => {
       return (
         <Box flexDirection="column" borderStyle="round" borderColor={C.agent} paddingX={1} width={w}>
           <Box justifyContent="space-between">
-            <Text color={C.arch} bold wrap="truncate">
+            <Text color={C.main} bold wrap="truncate">
               {cfg.architectLabel} · {advising ? 'in consulto' : 'reperibile'}
             </Text>
             <Box flexShrink={0} columnGap={1}>
@@ -2670,22 +2670,24 @@ export const register: Register = (on, options) => {
         ...(s.ask > 0 ? [{ spans: [{ text: isShort ? `■ ${s.ask}` : `■ ${s.ask} in attesa`, color: C.amber }] }] : []),
         { spans: [{ text: isShort ? `✗ ${s.deny}` : `✗ ${s.deny} negati`, color: s.deny > 0 ? C.warn : C.dim }] },
       ]
+      // The totals stand where the title was, the count of checks at the right.
+      const countText = w - 4 >= 44 ? `${s.total} controlli` : String(s.total)
+      const room = w - 4 - cellWidth(countText) - 3
       const words = totalsOf(false)
-      const isShort = piecesThatFit(words.map(p => ({ width: widthOf(p) })), w - 4, 2) < words.length
+      const isShort = piecesThatFit(words.map(p => ({ width: widthOf(p) })), room, 2) < words.length
       const totals = isShort ? totalsOf(true) : words
       return (
         <Box key="gate-body" flexDirection="column" {...frame(isFramed, w)}>
-          <Box justifyContent="space-between">
-            <Text color={C.gate} bold wrap="truncate">
-              {cfg.gateLabel} · verifiche
-            </Text>
+          <Box key="gate-head" justifyContent="space-between" width={w - 4}>
+            {line(totals, room, 2)}
             <Box flexShrink={0} columnGap={1}>
-              <Text dimColor>{`${s.total} controlli`}</Text>
+              <Text dimColor>{countText}</Text>
               {spin('spin-gate', m.isRunning, C.main)}
             </Box>
           </Box>
           {strip.length === 0 ? <Text color={C.faint}>nessun controllo</Text> : markRow(strip.map(checkMark))}
-          {line([...totals, !isShort && w >= 80 && g.recent.some(c => c.inSubagent) ? { spans: [{ text: 'tenue: nei subagenti', color: C.faint }] } : null], w - 4, 2)}
+          {/* The families' keys between rules, as the panels' keys in the main box. */}
+          {rule('gate-table-rule', w - 4)}
           {gateTable(w - 4, gateShown)}
         </Box>
       )
@@ -2705,7 +2707,7 @@ export const register: Register = (on, options) => {
       return (
         <Box key={`gbox-${b}`} flexDirection="column" borderStyle="round" borderColor={C.agent} paddingX={1} width={w}>
           <Box justifyContent="space-between" width={iw}>
-            <Text color={C.gate} bold wrap="truncate">
+            <Text color={C.main} bold wrap="truncate">
               {`${cfg.gateLabel} · ${BUCKET_IT[b].toUpperCase()}${isNarrow ? '' : ` · ${plural(n, 'controllo', 'controlli')}`}`}
             </Text>
             <Box flexShrink={0} columnGap={1}>
@@ -2816,7 +2818,7 @@ export const register: Register = (on, options) => {
         })
       const header = (
         <Box justifyContent="space-between" width={w}>
-          <Text color={C.agent} bold wrap="truncate">
+          <Text color={C.main} bold wrap="truncate">
             {isNarrow ? `AGENTI · ${running.length}/${cards.length}` : `AGENTI · ${running.length} in corso · ${cards.length} totali`}
           </Text>
           {/* Like the main and permissions boxes: the braille spinner in the inside top-right corner, turning while an agent runs. */}
@@ -3186,12 +3188,12 @@ export const register: Register = (on, options) => {
       return (
         <Box flexDirection="column" borderStyle="round" borderColor={C.agent} paddingX={1} width={w}>
           <Box justifyContent="space-between" width={iw}>
-            <Text color={C.agent} bold wrap="truncate">
+            <Text color={C.main} bold wrap="truncate">
               SESSIONI
             </Text>
             <Box flexShrink={0} columnGap={1}>
               {sc.head}
-              <Button key="sessions-refresh" plain label="aggiorna" dimColor onPress={() => refreshSessions($)} />
+              <Button key="sessions-refresh" plain label="🔄" dimColor onPress={() => refreshSessions($)} />
             </Box>
           </Box>
           {ss.slice(top, top + rows).map((x, j) => (
@@ -3272,7 +3274,7 @@ export const register: Register = (on, options) => {
       return (
         <Box flexDirection="column" borderStyle="round" borderColor={C.agent} paddingX={1} width={w}>
           <Box justifyContent="space-between" width={w - 4}>
-            <Text dimColor wrap="truncate">
+            <Text color={C.main} bold wrap="truncate">
               {viewed ? 'REGISTRO SESSIONE · QUESTO AGENTE' : 'REGISTRO SESSIONE'}
             </Text>
             {lv.sc.head}
