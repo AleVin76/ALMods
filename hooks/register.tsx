@@ -941,6 +941,36 @@ const kidsOf = (n: unknown): unknown[] => {
 }
 const textIn = (n: unknown): string => (typeof n === 'string' || typeof n === 'number' ? String(n) : kidsOf(n).map(textIn).join(''))
 
+/** The columns an element takes on one row, as a terminal draws it: a text its width, a key its label or what it holds, a row its pieces and gaps. */
+const drawnWidth = (n: unknown): number => {
+  if (typeof n === 'string' || typeof n === 'number') return cellWidth(String(n))
+  if (n === null || typeof n !== 'object') return 0
+  const el = n as { type?: string; props?: Record<string, unknown> }
+  const p = el.props ?? {}
+  if (p.position === 'absolute' || p.display === 'none') return 0
+  if (typeof p.width === 'number') return p.width
+  if (el.type === 'Text') return cellWidth(textIn(el))
+  const kids = kidsOf(el)
+  if (el.type === 'Button') return kids.length ? kids.reduce<number>((t, k) => t + drawnWidth(k), 0) : cellWidth(String(p.label ?? ''))
+  if (el.type !== 'Box') return 1
+  const pad = 2 * ((typeof p.paddingX === 'number' ? p.paddingX : 0) + (p.borderStyle ? 1 : 0))
+  if (p.flexDirection === 'column') return pad + kids.reduce<number>((t, k) => Math.max(t, drawnWidth(k)), 0)
+  const gap = typeof p.columnGap === 'number' ? p.columnGap : typeof p.gap === 'number' ? p.gap : 0
+  return pad + kids.reduce<number>((t, k) => t + drawnWidth(k), 0) + gap * Math.max(0, kids.length - 1)
+}
+
+/** An element without the spinner cells that stand still (a `…-cell` Box holding nothing) and the boxes they leave empty; null when nothing is left. */
+const pruneIdle = (n: unknown): unknown => {
+  if (n === null || typeof n !== 'object') return n
+  const el = n as { type?: string; props?: Record<string, unknown>; children?: unknown }
+  if (el.type !== 'Box') return n
+  const kids = kidsOf(el)
+  if (String(el.props?.key ?? '').endsWith('-cell') && kids.length === 0) return null
+  const kept = kids.map(pruneIdle).filter(x => x !== null)
+  if (kids.length > 0 && kept.length === 0) return null
+  return kept.length === kids.length ? n : { ...el, children: kept }
+}
+
 /**
  * The rows an element takes laid out `w` columns wide, as a terminal draws it: a column adds its
  * children's rows, a row takes its tallest child's, a frame two more, a margin its own; a text that wraps
@@ -3279,17 +3309,23 @@ export const register: Register = (on, options) => {
     // The divider's corners are laid over the frame's sides; the top title moves up onto the top edge. A
     // surface that does neither still shows each title as a row of its own, `─ AGENTI ─`.
     const bar = (key: string, title: unknown, isTop: boolean, iw: number) => {
-      const [left, ...rest] = title ? kidsOf(title) : []
+      const [left, ...rest0] = title ? kidsOf(title) : []
+      // On the edge a spinner's cell that stands still would read as a hole: it goes, and so does a group
+      // left with nothing in it.
+      const rest = rest0.map(pruneIdle).filter(x => x !== null)
       // Below 44 cells the dashes at the ends go, below 22 the gaps too, so the title and its keys keep their room.
       const isRoomy = iw >= 44
+      const gap = iw >= 22 ? 1 : 0
+      // The dashes between fill exactly what the rest leaves: a text cut to fit would end in `…`.
+      const pieces = (isRoomy ? 2 : 0) + (left ? 1 : 0) + 1 + rest.length
+      const used = (isRoomy ? 2 : 0) + (left ? drawnWidth(left) : 0) + rest.reduce<number>((t, x) => t + drawnWidth(x), 0) + gap * (pieces - 1)
+      const fill = Math.max(1, iw - used)
       return (
-        <Box key={key} width={iw} height={1} columnGap={iw >= 22 ? 1 : 0} {...(isTop ? { marginTop: -1 } : {})}>
+        <Box key={key} width={iw} height={1} columnGap={gap} {...(isTop ? { marginTop: -1 } : {})}>
           {isRoomy ? <Text color={C.agent}>─</Text> : null}
           {left as RenderChildren}
-          <Box key={`${key}-fill`} flexGrow={1} flexShrink={1} overflow="hidden">
-            <Text color={C.agent} wrap="truncate">
-              {'─'.repeat(Math.max(1, iw))}
-            </Text>
+          <Box key={`${key}-fill`} width={fill} flexShrink={1} overflow="hidden">
+            <Text color={C.agent}>{'─'.repeat(fill)}</Text>
           </Box>
           {rest as RenderChildren}
           {isRoomy ? <Text color={C.agent}>─</Text> : null}

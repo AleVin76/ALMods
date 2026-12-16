@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.27
+- Divisori dei box: i trattini hanno la lunghezza esatta che resta, quindi niente `…` in fondo e il titolo non viene più accorciato quando c'è spazio; la cella dell'indicatore braille ferma non lascia più un buco prima della fine della riga.
+
 ## 0.2.26
 - Bordi uniti: i box di una colonna condividono una sola cornice. Il titolo del primo sta sul bordo superiore; dove due box si toccano una sola riga divisoria porta il titolo del successivo (`├─ AGENTI ─── ▲ ▼ ─┤`), con stato, posizione e frecce a destra. Ogni box costa una riga invece di tre; affiancati, una cornice per colonna e una per il registro.
 - Box principale: 📦 compatta, 🖌️ clear, 📂 esplora, 📋 piani e 🔧 setup stanno sulla prima linea separatrice; la riga sforzo tiene solo il costo, "ultima req" ha la sua riga solo quando c'è.
