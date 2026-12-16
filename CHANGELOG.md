@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.26
+- Bordi uniti: i box di una colonna condividono una sola cornice. Il titolo del primo sta sul bordo superiore; dove due box si toccano una sola riga divisoria porta il titolo del successivo (`├─ AGENTI ─── ▲ ▼ ─┤`), con stato, posizione e frecce a destra. Ogni box costa una riga invece di tre; affiancati, una cornice per colonna e una per il registro.
+- Box principale: 📦 compatta, 🖌️ clear, 📂 esplora, 📋 piani e 🔧 setup stanno sulla prima linea separatrice; la riga sforzo tiene solo il costo, "ultima req" ha la sua riga solo quando c'è.
+- Permessi: le celle `file` `shell` `altro` accese si evidenziano senza aggiungere `▾`.
+- "altri cicli" va nel titolo di AGENTI (`cicli 3`) quando gli agenti si vedono.
+- Spazio: le altezze dei box fissi sono misurate su quello che mostrano, non stimate; gli elenchi arrivano fino all'ultima riga senza sforare.
+
 ## 0.2.25
 - SESSIONI e REGISTRO SESSIONE scorrono come agenti e task: `▲` `▼` nell'intestazione con le righe visibili e una barra di scorrimento cliccabile a destra. Sessioni ricordate fino a 25 (prima 8, 5 visibili); il registro scorre così anche nelle app grafiche, e la rotellina sul pannello muove il registro (gli agenti se il registro è spento o non scorre).
 - Spazio dei box: agenti (corsie), task, sessioni e registro si dividono tutte le righe libere; ognuno il suo minimo, poi il resto in parti uguali tra quelli che hanno ancora elementi. Un box spento o con pochi elementi lascia le sue righe agli altri; non c'è più il limite fisso di 9 task, 5 sessioni e 8 righe di registro.

@@ -58,7 +58,10 @@ nel secondo colore del tema (blu, quello degli agenti).
 I tasti si riconoscono dalla sottolineatura (`esplora`, …) o sono icone (📦 🖌️ 📂 📋 🔧); le celle dei pannelli e dei permessi sono tasti per intero.
 
 I pannelli senza nulla da mostrare non occupano spazio: in una sessione senza subagenti vedi solo il box
-principale, le sessioni e il registro. I box stanno uno sotto l'altro, senza linee di collegamento: il
+principale, le sessioni e il registro. I box di una colonna condividono **una sola cornice**: il titolo
+del primo sta sul bordo superiore, e dove due box si toccano una sola riga divisoria porta il titolo del
+successivo (`├─ AGENTI · 2 in corso ──── ▲ ▼ ─┤`), con a destra stato, posizione e frecce. Così ogni box
+costa una riga invece di tre. Affiancati, ogni colonna ha la sua cornice e il registro una sua, sotto. Il
 lavoro in corso si vede dall'indicatore braille `⠹` che gira nell'angolo interno in alto a destra
 (principale e permessi mentre il modello lavora, agenti mentre un agente è in corso, architetto mentre è in consulto). SESSIONI, REGISTRO SESSIONE e AGENTI si spengono dalla
 riga dei pannelli del box principale.
@@ -66,15 +69,18 @@ riga dei pannelli del box principale.
 ## Box principale
 
 ```
-╭──────────────────────────────────────────────────────────╮
-│ PRINCIPALE · Opus 5.5                         al lavoro ⠹ │
-│ sforzo ▮▮▮▯ high   modo auto   42 req    📦 ×1  🖌️  $1.84 │
-│ 🧠 ▰▰▰▰▰▱▱▱▱▱▱ 45% 90k/200k  ⏳ ▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱ 48:12    │
-│ 🕔 ▰▰▰▱▱▱▱▱ 19% 14:30 (3:10:00)  📅 ▰▱▱▱ 3% 12/12 09:00 (4g 2:00:00) │
-│ ultima req  ttft 0.8s                         📂 📋 🔧 │
-│ ──────────────────────────────────────────────────────── │
-│  agenti      │  task       │  sessioni   │  registro    │
-╰──────────────────────────────────────────────────────────╯
+╭── PRINCIPALE · Opus 5.5 ───────────────────── al lavoro ⠹ ──╮
+│ sforzo ▮▮▮▯ high   modo auto   42 req                  $1.84 │
+│ 🧠 ▰▰▰▰▰▱▱▱▱▱▱ 45% 90k/200k  ⏳ ▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱ 48:12        │
+│ 🕔 ▰▰▰▱▱▱▱▱ 19% 14:30 (3:10:00)  📅 ▰▱▱▱ 3% 12/12 09:00       │
+│ ────────────────────────────────── 📦 ×1 🖌️ 📂 📋 🔧 ─ │
+│ ✓ ultimo turno 1m35s · 3 agenti · 1 modifica · 0 errori      │
+│ ultima req  ttft 0.8s                                        │
+│ ──────────────────────────────────────────────────────────── │
+│  agenti      │  task       │  sessioni   │  registro         │
+├── TASK IN BACKGROUND · 1 in corso ───────────────────── ⠹ ──┤
+│ sh  Avvia il server di sviluppo                      4m12s ⠋ │
+╰──────────────────────────────────────────────────────────────╯
 ```
 
 | Elemento | Significato |
@@ -84,9 +90,10 @@ riga dei pannelli del box principale.
 | **sforzo** | il livello di ragionamento (effort) dell'ultima richiesta: `low`, `medium`, `high`, `xhigh`/`max` |
 | **modo** | la modalità permessi (`default`, `auto`, `plan`, …) |
 | **req** | le richieste al modello del ciclo principale |
+| **Tasti sulla linea** | sulla prima linea separatrice, a destra: 📦 compatta, 🖌️ clear, 📂 esplora, 📋 piani, 🔧 setup |
 | **📦** | compatta subito la chat, come `/compact`, senza aspettare la soglia automatica. Funziona tra un turno e l'altro: mentre il modello lavora è attenuato e premendolo compare un avviso |
 | **🖌️** | pulisce la chat, come `/clear`: inizia una conversazione nuova (quella vecchia resta in `/resume`). Come 📦, funziona tra un turno e l'altro: mentre il modello lavora è attenuato e premendolo compare un avviso |
-| **Costo** (a destra) | la spesa stimata della sessione, se il piano la riporta |
+| **Costo** (a destra della riga sforzo) | la spesa stimata della sessione, se il piano la riporta |
 | **pannelli** | una cella per box, nell'ordine in cui i box stanno nel pannello: `agenti`, `task`, `sessioni`, `registro`. L'intera cella è il tasto e accende o spegne il box AGENTI, TASK IN BACKGROUND, SESSIONI o REGISTRO SESSIONE: acceso, la cella è tutta evidenziata; spento, è semplice e attenuata: le righe liberate vanno agli altri box; la scelta resta anche nelle sessioni successive. Con AGENTI o TASK spento e del lavoro in corso, a destra della sua cella gira l'indicatore braille. Sotto le 44 colonne le celle vanno su due righe da due, e i nomi si accorciano se serve (`sess.`, `reg.`, `ag.`, `bg.`) |
 | **ultima req** | `ttft`: quanto ha impiegato l'ultima richiesta a dare il primo pezzo di risposta |
 
@@ -149,7 +156,7 @@ modello lavora, nell'angolo in alto a destra gira l'indicatore braille, come nel
 
 Ogni cella intera è un interruttore, come quelle della riga dei pannelli: premendola in un punto
 qualsiasi (o con i tasti `f`, `s`, `a`) **accende o spegne il box di quella famiglia**, e la cella
-accesa si evidenzia (`shell ▾`). Si possono accendere più famiglie insieme; la scelta resta nelle
+accesa si riempie di verde, senza altri segni. Si possono accendere più famiglie insieme; la scelta resta nelle
 sessioni successive. Quando una verifica della famiglia è **in attesa** di risposta, a destra della sua
 cella gira l'indicatore braille (ambra) e il numero diventa ambra.
 
@@ -237,7 +244,8 @@ Il lavoro che la conversazione principale lascia girare in background, in un box
 
 ## Altri cicli
 
-`altri cicli 3 visti · 1 attivi`: richieste al modello che non appartengono a nessuna scheda, come agenti
+`cicli 3` nel titolo di AGENTI, o `altri cicli 3 visti · 1 attivi` su una riga sua quando gli agenti non
+si vedono: richieste al modello che non appartengono a nessuna scheda, come agenti
 di workflow, compattazioni e fork della memoria. `●` attivo, `✓` concluso.
 
 ## Turno
@@ -297,7 +305,8 @@ successive): le sue righe vanno agli altri box, e la rotellina fa scorrere l'ele
 
 AGENTI (come corsie), TASK IN BACKGROUND, SESSIONI, REGISTRO SESSIONE e i box dei permessi
 (file, shell, altro) si dividono tutte le righe
-che il pannello lascia libere dopo l'intestazione, il box principale e gli altri box. Ognuno ha prima il
+che il pannello lascia libere dopo l'intestazione, il box principale e gli altri box: le loro altezze sono
+misurate su quello che mostrano, così gli elenchi arrivano fino all'ultima riga. Ognuno ha prima il
 suo minimo (3 righe, 4 il registro, o meno se ha meno elementi), poi il resto va diviso in parti uguali
 tra quelli che hanno ancora elementi da mostrare: un box con pochi elementi prende solo quelli e lascia
 le altre righe agli altri. Un box spento, o vuoto, non prende righe. Così un box da solo può occupare
@@ -307,7 +316,7 @@ colonna divide il resto tra i suoi box (i box dei permessi stanno a sinistra, so
 
 ## Piani
 
-I piani di sviluppo del progetto corrente. Si aprono con il pulsante 📋 nell'ultima riga del box
+I piani di sviluppo del progetto corrente. Si aprono con il pulsante 📋 sulla prima linea del box
 principale, accanto a 🔧, o con `/almods piani`, e prendono il posto della dashboard finché non
 premi `← pannello`. Mostrano tre fonti, dalla più recente:
 
@@ -347,7 +356,7 @@ l'elenco scorre con la rotella o le frecce.
 
 ## Esplora
 
-Il pulsante 📂 nell'ultima riga del box principale (o `/almods esplora`) apre il progetto come in un
+Il pulsante 📂 sulla prima linea del box principale (o `/almods esplora`) apre il progetto come in un
 esploratore di file.
 
 - **In cima**, gli artefatti pubblicati in questa sessione (`↗`, si aprono nel browser) e i file che l'agente
@@ -371,7 +380,7 @@ esploratore di file.
 
 ## Setup
 
-Pagina delle impostazioni: si apre con il pulsante 🔧, l'ultimo dell'ultima riga del box principale o con
+Pagina delle impostazioni: si apre con il pulsante 🔧, l'ultimo sulla prima linea del box principale o con
 `/almods setup` (anche `/almods suoni`), e prende il posto della dashboard finché non premi `← pannello`.
 Ha tre sezioni: **SUONI**, **CONTESTO** e **AGGIORNAMENTI**.
 
