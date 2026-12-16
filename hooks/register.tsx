@@ -2189,7 +2189,11 @@ export const register: Register = (on, options) => {
     const rootPath = await $.session.root().catch(() => '')
     const curPath = await $.session.cwd().catch(() => '')
     const hasPath = Boolean(rootPath || curPath)
-    const headRows = hasPath ? 2 : 1
+    // The window's size, rows × columns, under the version.
+    const winRows = e.viewport?.rows ?? e.props.scroll?.bodyRows ?? 0
+    const winCols = e.viewport?.columns ?? e.props.bodyColumns
+    const dimsText = winRows > 0 && W >= 30 ? `${winRows}×${winCols}` : ''
+    const headRows = hasPath || dimsText ? 2 : 1
 
     // A line of coloured pieces, drawn as a row of boxes the way the log draws its lines. A Text nesting
     // coloured Texts truncates as one line in a terminal, but the desktop app wraps each nested piece on its
@@ -2663,28 +2667,99 @@ export const register: Register = (on, options) => {
     const gatePanel = (w: number, isFramed = true) => {
       gateDrawn = true
       const strip = g.recent.slice(-Math.max(8, marksIn(w - 4, isTerminal)))
-      // The totals in words where they all fit, in numbers alone where they don't: the colours say which is which.
-      const totalsOf = (isShort: boolean): Piece[] => [
-        { spans: [{ text: '■', color: C.gate }, { text: isShort ? ` ${s.rule}` : ` ${s.rule} consentiti`, dim: true }] },
-        { spans: [{ text: '■', color: C.cleared }, { text: isShort ? ` ${s.cleared}` : ` ${s.cleared} ${decider}`, dim: true }] },
-        ...(s.ask > 0 ? [{ spans: [{ text: isShort ? `■ ${s.ask}` : `■ ${s.ask} in attesa`, color: C.amber }] }] : []),
-        { spans: [{ text: isShort ? `✗ ${s.deny}` : `✗ ${s.deny} negati`, color: s.deny > 0 ? C.warn : C.dim }] },
+      // The totals stand where the title was: a column each, short label at the left, value at the right,
+      // as the families' table below. Where a column cannot hold its word, the mark alone says which it is.
+      const iw = w - 4
+      // `tip`: what the column counts in words, shown on the row above while the pointer is on it.
+      const sums: { key: string; mark: string; markColor: string; label: string; tip: string; n: number; color?: string }[] = [
+        { key: 'rule', mark: '■', markColor: C.gate, label: 'ok', tip: 'consentiti da una regola, senza chiedere', n: s.rule },
+        { key: 'cleared', mark: '■', markColor: C.cleared, label: decider, tip: m.mode === 'auto' ? 'decisi dal classificatore della modalità auto' : 'decisi da te, poi eseguiti', n: s.cleared },
+        ...(s.ask > 0 ? [{ key: 'ask', mark: '■', markColor: C.amber, label: 'attesa', tip: 'in attesa di risposta', n: s.ask, color: C.amber }] : []),
+        { key: 'deny', mark: '✗', markColor: s.deny > 0 ? C.warn : C.dim, label: 'no', tip: 'negati', n: s.deny, ...(s.deny > 0 ? { color: C.warn } : {}) },
+        { key: 'total', mark: 'Σ', markColor: C.dim, label: 'tot', tip: 'controlli in tutto', n: s.total },
       ]
-      // The totals stand where the title was, the count of checks at the right.
-      const countText = w - 4 >= 44 ? `${s.total} controlli` : String(s.total)
-      const room = w - 4 - cellWidth(countText) - 3
-      const words = totalsOf(false)
-      const isShort = piecesThatFit(words.map(p => ({ width: widthOf(p) })), room, 2) < words.length
-      const totals = isShort ? totalsOf(true) : words
-      return (
-        <Box key="gate-body" flexDirection="column" {...frame(isFramed, w)}>
-          <Box key="gate-head" justifyContent="space-between" width={w - 4}>
-            {line(totals, room, 2)}
-            <Box flexShrink={0} columnGap={1}>
-              <Text dimColor>{countText}</Text>
-              {spin('spin-gate', m.isRunning, C.main)}
+      const spinW = 2
+      // Each column as wide as its mark, word and value need; the room left shared evenly. Where they do not
+      // all fit, the longest words go first, then the columns go to the rows below.
+      const needOf = (x: (typeof sums)[number], hasLabel: boolean, sep: number) =>
+        sep + 2 + cellWidth(x.mark) + (hasLabel ? 1 + cellWidth(x.label) : 0) + 1 + cellWidth(String(x.n))
+      const room = iw - spinW
+      let perRow = sums.length
+      const labels = sums.map(() => true)
+      const fits = () => {
+        const rows = Math.ceil(sums.length / perRow)
+        return Array.from({ length: rows }, (_, r) => sums.slice(r * perRow, (r + 1) * perRow)).every((row, r) =>
+          row.reduce((t, x, j) => t + needOf(x, labels[r * perRow + j]!, j > 0 ? 1 : 0), 0) <= room,
+        )
+      }
+      const byLength = sums.map((x, i) => i).sort((a, b) => cellWidth(sums[b]!.label) - cellWidth(sums[a]!.label))
+      while (!fits()) {
+        const next = byLength.find(i => labels[i])
+        if (next !== undefined) labels[next] = false
+        else if (perRow > 1) {
+          // One more row, the columns shared out evenly over the rows.
+          perRow = Math.ceil(sums.length / (Math.ceil(sums.length / perRow) + 1))
+          labels.fill(true)
+        } else break
+      }
+      const widths = sums.map(() => 0)
+      for (let r = 0; r * perRow < sums.length; r += 1) {
+        const row = sums.slice(r * perRow, (r + 1) * perRow)
+        const needs = row.map((x, j) => needOf(x, labels[r * perRow + j]!, j > 0 ? 1 : 0))
+        const extra = Math.max(0, room - needs.reduce((t, n) => t + n, 0))
+        needs.forEach((n, j) => (widths[r * perRow + j] = n + Math.floor(extra / row.length) + (j === row.length - 1 ? extra % row.length : 0)))
+      }
+      const sumCell = (x: (typeof sums)[number], i: number) => {
+        const sep = i % perRow > 0 ? 1 : 0
+        const cw = widths[i]!
+        const value = String(x.n)
+        const hasLabel = labels[i]!
+        return (
+          <Box key={`gate-sum-${x.key}`} width={cw} flexShrink={0} hover={{ scope: `gate-tip-${x.key}` }}>
+            {sep ? <Text color={C.faint}>│</Text> : null}
+            <Box width={cw - sep} justifyContent="space-between" paddingX={1} overflow="hidden">
+              <Text>
+                <Text color={x.markColor}>{x.mark}</Text>
+                {hasLabel ? <Text dimColor>{` ${x.label}`}</Text> : null}
+              </Text>
+              <Box flexShrink={0}>
+                <Text {...(x.color ? { color: x.color } : {})} bold={x.n > 0}>
+                  {value}
+                </Text>
+              </Box>
             </Box>
           </Box>
+        )
+      }
+      return (
+        <Box key="gate-body" flexDirection="column" {...frame(isFramed, w)}>
+          {Array.from({ length: Math.ceil(sums.length / perRow) }, (_, r) => (
+            <Box key={r === 0 ? 'gate-head' : `gate-head-${r}`} width={iw}>
+              {sums.slice(r * perRow, (r + 1) * perRow).map((x, j) => sumCell(x, r * perRow + j))}
+              <Box key={`gate-head-spin-${r}`} width={spinW} flexShrink={0} justifyContent="flex-end">
+                {r === 0 ? spin('spin-gate', m.isRunning, C.main) : null}
+              </Box>
+              {/* What a column counts, in words, over the row above while the pointer is on the column.
+                  Last, so it paints over what comes before it. */}
+              {sums.slice(r * perRow, (r + 1) * perRow).map(x => (
+                <Box
+                  key={`gate-tip-${x.key}`}
+                  position="absolute"
+                  top={-1}
+                  left={0}
+                  width={iw}
+                  backgroundColor={x.color ?? C.main}
+                  paddingX={1}
+                  display="none"
+                  hover={{ scope: `gate-tip-${x.key}`, display: 'flex' }}
+                >
+                  <Text color="inverseText" bold wrap="truncate">
+                    {`${x.mark} ${x.tip}: ${x.n}`}
+                  </Text>
+                </Box>
+              ))}
+            </Box>
+          ))}
           {strip.length === 0 ? <Text color={C.faint}>nessun controllo</Text> : markRow(strip.map(checkMark))}
           {/* The families' keys between rules, as the panels' keys in the main box. */}
           {rule('gate-table-rule', w - 4)}
@@ -3524,9 +3599,8 @@ export const register: Register = (on, options) => {
       fr.left
     )
 
-    const unitsText = W >= 40 ? 'tk < k < M' : 'tk<k<M'
     const hasVer = !!verText && W >= 30
-    const headRightW = cellWidth(unitsText) + (hasVer ? 2 + cellWidth(verText) : 0)
+    const headRightW = hasVer ? cellWidth(verText) : 0
     return (
       <Box flexDirection="column" width={W}>
         {/* Below 40 columns the frame's own title names the pane, so the header starts at the model.
@@ -3556,8 +3630,6 @@ export const register: Register = (on, options) => {
           1,
         )}
         <Box key="head-right" flexShrink={0} columnGap={2}>
-          {/* The token units the pane writes, smallest first; always shown, tighter below 40 columns. */}
-          <Text key="head-units" color={C.dim}>{unitsText}</Text>
           {hasVer ? (
             <Text key="head-ver" color={C.text} bold>
               {verText}
@@ -3568,12 +3640,13 @@ export const register: Register = (on, options) => {
         {/* One row under the name: the path before the root faint, shortened in the middle when it doesn't
             fit; the root's name bold in the main colour; then, when the session runs in another folder, `…` for
             the folders between and the current one's name bold in the agents' colour. */}
-        {hasPath
+        {hasPath || dimsText
           ? (() => {
-              const pp = projectPath(rootPath, curPath, W - 1)
+              const dimsW = dimsText ? cellWidth(dimsText) + 2 : 0
+              const pp = projectPath(rootPath, curPath, W - 1 - dimsW)
               return (
-                <Box key="head-path" width={W}>
-                  {line(
+                <Box key="head-path" width={W} justifyContent="space-between">
+                  {!hasPath ? <Box /> : line(
                     [
                       {
                         spans: [
@@ -3584,8 +3657,14 @@ export const register: Register = (on, options) => {
                         ],
                       },
                     ],
-                    W,
+                    W - dimsW,
                   )}
+                  {dimsText ? (
+                    // A cell of room on the right, as the version's, keeps it off the frame.
+                    <Box key="head-dims" flexShrink={0} paddingRight={1}>
+                      <Text color={C.dim}>{dimsText}</Text>
+                    </Box>
+                  ) : null}
                 </Box>
               )
             })()

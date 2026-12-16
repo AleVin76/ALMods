@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.31
+- Permessi: i totali sono colonne con etichette brevi (`ok`, `tu`/`classif.`, `attesa`, `no`, `tot`) e valori allineati a destra; col puntatore su una colonna la riga sopra ne mostra il significato per esteso.
+- Intestazione: tolte le unità dei token; sotto la versione, a destra, le dimensioni della finestra in righe × colonne.
+
 ## 0.2.30
 - Titoli dei box (architetto, agenti, sessioni, registro, famiglie dei permessi) nel colore principale del tema.
 - Il tasto "aggiorna" di sessioni e piani diventa l'icona 🔄.

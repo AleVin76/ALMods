@@ -46,8 +46,8 @@ compare sopra il prompt come [riepilogo](#riepilogo-sopra-il-prompt). Con il pan
 
 In cima, a sinistra, il nome `▌ᴀʟᴍᴏᴅꜱ` in maiuscoletto dopo una barra colorata (`ᴀʟ` nel colore del modello
 principale, `ᴍᴏᴅꜱ` in quello degli agenti) e, se c'è un architetto, `· ARCHITETTO IN CONSULTO` o `REPERIBILE`;
-a destra le unità dei token usate nel pannello, dalla più piccola (`tk < k < M`: token, migliaia, milioni;
-`tk<k<M` sotto le 40 colonne, sempre visibili, in grigio) e la versione del plugin (`v0.2.22`, in grassetto come il costo). Sotto, dopo la stessa barra, una sola riga con la root del progetto e il path
+a destra la versione del plugin (`v0.2.31`, in grassetto come il costo) e, sotto, le dimensioni della finestra in
+righe × colonne (`48×64`, in grigio). Sotto, dopo la stessa barra, una sola riga con la root del progetto e il path
 corrente: il path prima della root è tenue e, se non entra, si accorcia in mezzo (`C:\Users\…\ALMods`, poi `…\ALMods`);
 il nome della root è in grassetto nel colore del modello principale. Se la sessione lavora in una sottocartella, segue
 il nome della cartella corrente in grassetto nel colore degli agenti, con `…` al posto delle cartelle intermedie
@@ -139,8 +139,10 @@ corrisponde al pattern `architectPattern` (per default `advisor|architect`).
 
 In fondo al box PRINCIPALE, separati da una linea, appena c'è almeno una verifica.
 
-La prima riga sono i totali (`■ 12 consentiti  ■ 3 tu  ✗ 0 negati`, solo numeri se non c'è posto), con a
-destra il numero di controlli. Sotto, ogni verifica di permesso su una chiamata di tool è un quadratino:
+La prima riga sono i totali in colonne, etichetta breve a sinistra e valore allineato a destra:
+`■ ok 12 │ ■ tu 3 │ ✗ no 0 │ Σ tot 15` (`classif.` al posto di `tu` in modalità auto, `■ attesa` se c'è una
+verifica in attesa). Col puntatore su una colonna, la riga sopra mostra cosa conta per esteso. Dove non c'è
+posto le etichette più lunghe lasciano solo il segno, poi le colonne vanno su due righe. Sotto, ogni verifica di permesso su una chiamata di tool è un quadratino:
 
 | Segno | Significato |
 | --- | --- |
