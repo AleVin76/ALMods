@@ -46,7 +46,7 @@ compare sopra il prompt come [riepilogo](#riepilogo-sopra-il-prompt). Con il pan
 In cima, a sinistra, il nome `▌ᴀʟᴍᴏᴅꜱ` in maiuscoletto dopo una barra colorata (`ᴀʟ` nel colore del modello
 principale, `ᴍᴏᴅꜱ` in quello degli agenti) e, se c'è un architetto, `· ARCHITETTO IN CONSULTO` o `REPERIBILE`;
 a destra le unità dei token usate nel pannello, dalla più piccola (`tk < k < M`: token, migliaia, milioni;
-`tk<k<M` sotto le 40 colonne, sempre visibili) e la versione del plugin (`v0.2.22`). Sotto, dopo la stessa barra, una sola riga con la root del progetto e il path
+`tk<k<M` sotto le 40 colonne, sempre visibili, in grigio) e la versione del plugin (`v0.2.22`, in grassetto come il costo). Sotto, dopo la stessa barra, una sola riga con la root del progetto e il path
 corrente: il path prima della root è tenue e, se non entra, si accorcia in mezzo (`C:\Users\…\ALMods`, poi `…\ALMods`);
 il nome della root è in grassetto nel colore del modello principale. Se la sessione lavora in una sottocartella, segue
 il nome della cartella corrente in grassetto nel colore degli agenti, con `…` al posto delle cartelle intermedie

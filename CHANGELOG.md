@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.23
+- Intestazione: le unità dei token in grigio, come prima la versione; la versione in grassetto nel colore del testo, come il costo.
+
 ## 0.2.22
 - Intestazione: prima della versione, le unità dei token in ordine crescente, `tk < k < M` (`tk<k<M` sotto le 40 colonne), sempre visibili.
 - Box: tutti con gli angoli arrotondati e il bordo blu (il secondo colore del tema); niente più bordi verdi, rossi, doppi o attenuati.

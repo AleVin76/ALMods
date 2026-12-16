@@ -3228,8 +3228,12 @@ export const register: Register = (on, options) => {
         )}
         <Box key="head-right" flexShrink={0} columnGap={2}>
           {/* The token units the pane writes, smallest first; always shown, tighter below 40 columns. */}
-          <Text key="head-units" color={C.faint}>{unitsText}</Text>
-          {hasVer ? <Text key="head-ver" color={C.dim}>{verText}</Text> : null}
+          <Text key="head-units" color={C.dim}>{unitsText}</Text>
+          {hasVer ? (
+            <Text key="head-ver" color={C.text} bold>
+              {verText}
+            </Text>
+          ) : null}
         </Box>
         </Box>
         {/* One row under the name: the path before the root faint, shortened in the middle when it doesn't
