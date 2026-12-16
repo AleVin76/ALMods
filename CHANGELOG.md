@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.28
+- Cornice disegnata: il terminale dipinge il bordo di un box sopra il suo contenuto, e copriva il titolo spostato sul bordo (PRINCIPALE spariva) e gli angoli `├` `┤`. Ora bordi superiore, divisori e bordo inferiore sono righe vere (`╭─ PRINCIPALE ─╮`, `├─ TASK ─┤`, `╰──╯`) e i lati due colonne `│` sovrapposte.
+
 ## 0.2.27
 - Divisori dei box: i trattini hanno la lunghezza esatta che resta, quindi niente `…` in fondo e il titolo non viene più accorciato quando c'è spazio; la cella dell'indicatore braille ferma non lascia più un buco prima della fine della riga.
 

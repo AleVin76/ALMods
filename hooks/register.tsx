@@ -3303,45 +3303,42 @@ export const register: Register = (on, options) => {
                       ? sessionsPanel(w)
                       : logPanel(w)
 
-    // ---- the boxes of a column share one frame: the first box's title stands on its top edge, and where two
-    // boxes meet one divider row carries the next one's title (`├─ AGENTI ─── ▲ ▼ ─┤`). Each panel still draws
-    // its own box, its title row first; the frame takes the box apart into that title and what follows.
-    // The divider's corners are laid over the frame's sides; the top title moves up onto the top edge. A
-    // surface that does neither still shows each title as a row of its own, `─ AGENTI ─`.
-    const bar = (key: string, title: unknown, isTop: boolean, iw: number) => {
+    // ---- the boxes of a column share one frame: its top edge carries the first box's title, and where two
+    // boxes meet one divider row carries the next one's title (`├── AGENTI ─── ▲ ▼ ──┤`). Each panel still
+    // draws its own box, its title row first; the frame takes the box apart into that title and what follows.
+    // The frame is drawn, not a Box border: a terminal paints a border over what a box holds, so a title
+    // laid on it would be lost. Its edges are rows of their own and its sides two columns laid over its
+    // whole height, under the rows that come after them.
+    const bar = (key: string, title: unknown, isTop: boolean, w: number) => {
       const [left, ...rest0] = title ? kidsOf(title) : []
       // On the edge a spinner's cell that stands still would read as a hole: it goes, and so does a group
       // left with nothing in it.
       const rest = rest0.map(pruneIdle).filter(x => x !== null)
-      // Below 44 cells the dashes at the ends go, below 22 the gaps too, so the title and its keys keep their room.
-      const isRoomy = iw >= 44
-      const gap = iw >= 22 ? 1 : 0
+      const gap = w >= 26 ? 1 : 0
+      const capL = isTop ? '╭─' : '├─'
+      const capR = isTop ? '─╮' : '─┤'
       // The dashes between fill exactly what the rest leaves: a text cut to fit would end in `…`.
-      const pieces = (isRoomy ? 2 : 0) + (left ? 1 : 0) + 1 + rest.length
-      const used = (isRoomy ? 2 : 0) + (left ? drawnWidth(left) : 0) + rest.reduce<number>((t, x) => t + drawnWidth(x), 0) + gap * (pieces - 1)
-      const fill = Math.max(1, iw - used)
+      const pieces = 2 + (left ? 1 : 0) + 1 + rest.length
+      const used = 4 + (left ? drawnWidth(left) : 0) + rest.reduce<number>((t, x) => t + drawnWidth(x), 0) + gap * (pieces - 1)
+      const fill = Math.max(1, w - used)
       return (
-        <Box key={key} width={iw} height={1} columnGap={gap} {...(isTop ? { marginTop: -1 } : {})}>
-          {isRoomy ? <Text color={C.agent}>─</Text> : null}
+        <Box key={key} width={w} height={1} columnGap={gap}>
+          <Text color={C.agent}>{capL}</Text>
           {left as RenderChildren}
           <Box key={`${key}-fill`} width={fill} flexShrink={1} overflow="hidden">
             <Text color={C.agent}>{'─'.repeat(fill)}</Text>
           </Box>
           {rest as RenderChildren}
-          {isRoomy ? <Text color={C.agent}>─</Text> : null}
-          {isTop ? null : (
-            <Box key={`${key}-cl`} position="absolute" left={-2} top={0}>
-              <Text color={C.agent}>├─</Text>
-            </Box>
-          )}
-          {isTop ? null : (
-            <Box key={`${key}-cr`} position="absolute" right={-2} top={0}>
-              <Text color={C.agent}>─┤</Text>
-            </Box>
-          )}
+          <Text color={C.agent}>{capR}</Text>
         </Box>
       )
     }
+    // A side of the frame: a column of `│` over the frame's height between its edges, cut where it ends.
+    const side = (key: string, at: 'left' | 'right') => (
+      <Box key={key} position="absolute" {...(at === 'left' ? { left: 0 } : { right: 0 })} top={1} bottom={1} width={1} overflow="hidden">
+        <Text color={C.agent}>{Array.from({ length: 200 }, () => '│').join('\n')}</Text>
+      </Box>
+    )
     type Kind = 'titled' | 'nested' | 'plain'
     const frameOf = (key: string, ps: Panel[], w: number) => {
       const secs: { el: unknown; kind: Kind }[] = []
@@ -3353,22 +3350,27 @@ export const register: Register = (on, options) => {
         if (p === (isMerged('gate') ? 'main' : 'gate') && panels.includes('gate')) for (const b of gateShown) secs.push({ el: gateBox(b, w), kind: 'titled' })
       }
       if (secs.length === 0) return null
-      const iw = w - 4
       const rows = secs.flatMap((x, i) => {
         // A box drawn without a frame of its own (the loops' row) is its own body.
         const own = (x.el as { props?: { borderStyle?: unknown } }).props?.borderStyle ? kidsOf(x.el) : [x.el]
         const kids = x.kind === 'nested' ? kidsOf(own[0]) : own
         const hasTitle = x.kind !== 'plain'
-        const body = hasTitle ? kids.slice(1) : kids
-        // A box without a title at the top leaves the top edge plain; lower down, a plain divider.
+        const body = (hasTitle ? kids.slice(1) : kids).map((el, j) => (
+          // What a box holds, a cell in from each side, as inside its own frame.
+          <Box key={`${key}-in-${i}-${j}`} paddingX={2} width={w}>
+            {el as RenderChildren}
+          </Box>
+        ))
         // The box's own key goes to its title row, so the box can still be found by it.
         const ownKey = (x.el as { props?: { key?: unknown } }).props?.key
-        const head = hasTitle || i > 0 ? [bar(typeof ownKey === 'string' ? ownKey : `${key}-bar-${i}`, hasTitle ? kids[0] : null, i === 0, iw)] : []
-        return [...head, ...body]
+        return [bar(typeof ownKey === 'string' ? ownKey : `${key}-bar-${i}`, hasTitle ? kids[0] : null, i === 0, w), ...body]
       })
       return (
-        <Box key={key} flexDirection="column" borderStyle="round" borderColor={C.agent} paddingX={1} width={w}>
+        <Box key={key} flexDirection="column" width={w}>
+          {side(`${key}-side-l`, 'left')}
+          {side(`${key}-side-r`, 'right')}
           {rows as RenderChildren}
+          <Text color={C.agent}>{`╰${'─'.repeat(Math.max(0, w - 2))}╯`}</Text>
         </Box>
       )
     }
