@@ -20,6 +20,7 @@ in italiano e personalizzato.
 - [Anteprime](#anteprime)
 - [Sessioni](#sessioni)
 - [Registro sessione](#registro-sessione)
+- [Spazio dei box](#spazio-dei-box)
 - [Piani](#piani)
 - [Setup](#setup)
 - [Riepilogo sopra il prompt](#riepilogo-sopra-il-prompt)
@@ -86,7 +87,7 @@ riga dei pannelli del box principale.
 | **📦** | compatta subito la chat, come `/compact`, senza aspettare la soglia automatica. Funziona tra un turno e l'altro: mentre il modello lavora è attenuato e premendolo compare un avviso |
 | **🖌️** | pulisce la chat, come `/clear`: inizia una conversazione nuova (quella vecchia resta in `/resume`). Come 📦, funziona tra un turno e l'altro: mentre il modello lavora è attenuato e premendolo compare un avviso |
 | **Costo** (a destra) | la spesa stimata della sessione, se il piano la riporta |
-| **pannelli** | una cella per box, nell'ordine in cui i box stanno nel pannello: `agenti`, `task`, `sessioni`, `registro`. L'intera cella è il tasto e accende o spegne il box AGENTI, TASK IN BACKGROUND, SESSIONI o REGISTRO SESSIONE: acceso, la cella è tutta evidenziata; spento, è semplice e attenuata: le righe liberate vanno agli altri box (quelle di sessioni e registro agli agenti); la scelta resta anche nelle sessioni successive. Con AGENTI o TASK spento e del lavoro in corso, a destra della sua cella gira l'indicatore braille. Sotto le 44 colonne le celle vanno su due righe da due, e i nomi si accorciano se serve (`sess.`, `reg.`, `ag.`, `bg.`) |
+| **pannelli** | una cella per box, nell'ordine in cui i box stanno nel pannello: `agenti`, `task`, `sessioni`, `registro`. L'intera cella è il tasto e accende o spegne il box AGENTI, TASK IN BACKGROUND, SESSIONI o REGISTRO SESSIONE: acceso, la cella è tutta evidenziata; spento, è semplice e attenuata: le righe liberate vanno agli altri box; la scelta resta anche nelle sessioni successive. Con AGENTI o TASK spento e del lavoro in corso, a destra della sua cella gira l'indicatore braille. Sotto le 44 colonne le celle vanno su due righe da due, e i nomi si accorciano se serve (`sess.`, `reg.`, `ag.`, `bg.`) |
 | **ultima req** | `ttft`: quanto ha impiegato l'ultima richiesta a dare il primo pezzo di risposta |
 
 ### I quattro contatori
@@ -144,9 +145,20 @@ Ogni verifica di permesso su una chiamata di tool è un quadratino:
 Sotto: i totali (`12 consentiti · 3 tu · 0 negati`) e una tabella con una cella per famiglia di tool:
 **file** (lettura, scrittura, ricerca), **shell** (Bash, PowerShell), **altro**, ciascuna con il nome a
 sinistra e il numero di verifiche allineato a destra (sotto le 39 colonne una riga per famiglia). Mentre il
-modello lavora, nell'angolo in alto a destra gira l'indicatore braille, come nel box principale. Ogni cella intera è un tasto: premendola in un punto qualsiasi (o con i tasti `f`,
-`s`, `a`) si aprono le ultime 5 verifiche di quella famiglia con il loro esito, e la sua cella si evidenzia. Le credenziali sono
-sempre mascherate (`•••`).
+modello lavora, nell'angolo in alto a destra gira l'indicatore braille, come nel box principale.
+
+Ogni cella intera è un interruttore, come quelle della riga dei pannelli: premendola in un punto
+qualsiasi (o con i tasti `f`, `s`, `a`) **accende o spegne il box di quella famiglia**, e la cella
+accesa si evidenzia (`shell ▾`). Si possono accendere più famiglie insieme; la scelta resta nelle
+sessioni successive. Quando una verifica della famiglia è **in attesa** di risposta, a destra della sua
+cella gira l'indicatore braille (ambra) e il numero diventa ambra.
+
+Il box di una famiglia (`PERMESSI · SHELL · 12 controlli`) sta subito sotto il box che contiene i
+permessi e mostra tutte le verifiche ricordate di quella famiglia, **la più recente in alto**, con il loro
+esito; le attese sono contate nell'intestazione (`1 in attesa`) con l'indicatore che gira. Prende la sua
+parte delle righe libere (vedi [Spazio dei box](#spazio-dei-box)); se le verifiche sono di più **scorre**
+come gli altri elenchi: `▲` `▼` e la barra di scorrimento cliccabile. Le credenziali sono sempre
+mascherate (`•••`).
 
 ## Agenti
 
@@ -182,10 +194,11 @@ animate sopra e sotto le schede).
   allineati a destra; la durata
   in una cella fissa e infine l'indicatore braille mentre è in corso, a fine lavoro lo stato (`✓` `✗` `■`).
   Se il compito resterebbe sotto le 12 colonne cadono, nell'ordine, `🧠`, `↑` e la durata.
-- Le corsie prendono tutte le righe lasciate dagli altri box. Se gli agenti sono di più, l'elenco
+- Le corsie dividono le righe libere con task, sessioni e registro (vedi [Spazio dei box](#spazio-dei-box)).
+  Se gli agenti sono di più, l'elenco
   **scorre**: `▲` `▼` nell'intestazione (con `3-12/20`, le righe visibili), barra di scorrimento a
   destra (un click su un punto della barra porta l'elenco lì: in cima l'inizio, in fondo la fine);
-  con il registro spento anche la rotellina. Le corsie non hanno numeri. Finché non scorri resta sugli agenti più recenti.
+  con il registro spento, o quando il registro non scorre, anche la rotellina. Le corsie non hanno numeri. Finché non scorri resta sugli agenti più recenti.
 - Tasti **`1`–`9`** sulle schede (o un click su scheda o corsia): espandono un agente con il compito completo, tipo,
   modello, stato e passi, `🧠 45.2k contesto │ ↑ 1.2M inviati │ ↓ 69.4k ricevuti` (senza i nomi, o
   senza `🧠` e `↑`, se il box è stretto), `↗ apri la trascrizione`, che porta la trascrizione dell'agente nella
@@ -210,7 +223,8 @@ Il lavoro che la conversazione principale lascia girare in background, in un box
 - **Cosa compare**: i comandi shell mandati in background (`sh`, Bash o PowerShell con
   `run_in_background` o `ctrl+b`), i monitor (`mon`) e i workflow (`wf`). I subagenti in background
   restano nel box AGENTI.
-- **Righe**: prima quelli in corso, poi gli ultimi finiti (il box ne ricorda fino a 30), 9 alla volta.
+- **Righe**: prima quelli in corso, poi gli ultimi finiti (il box ne ricorda fino a 30), quante ne
+  lascia lo spazio (vedi [Spazio dei box](#spazio-dei-box)).
   Se sono di più l'elenco **scorre** come le corsie degli agenti: `▲` `▼` nell'intestazione (con
   `1-9/14`, le righe visibili) e a destra la barra di scorrimento, che si clicca per portare l'elenco
   a quel punto. A destra da quanto gira, o
@@ -252,8 +266,9 @@ Il registro segna ogni pubblicazione come `anteprima · titolo`.
 
 ## Sessioni
 
-Le altre sessioni salvate dello stesso progetto, dalla più recente (fino a 5 nel pannello, 8 nel
-comando). Il box si spegne con la cella `sessioni` nella riga dei pannelli del box principale; la scelta resta
+Le altre sessioni salvate dello stesso progetto, dalla più recente (fino a 25). Il box mostra quelle
+che lo spazio lascia (vedi [Spazio dei box](#spazio-dei-box)); se sono di più l'elenco **scorre** come i
+task: `▲` `▼` nell'intestazione con le righe visibili (`1-6/25`) e la barra di scorrimento cliccabile a destra. Il box si spegne con la cella `sessioni` nella riga dei pannelli del box principale; la scelta resta
 nelle sessioni successive.
 
 | Elemento | Significato |
@@ -270,13 +285,25 @@ La ripresa funziona tra un turno e l'altro; durante un turno compare un avviso. 
 Le ultime righe significative, con ora e autore: i tuoi prompt (`tu`), avvii e conclusioni degli agenti,
 consulti e consigli, modifiche ai file, errori (`✗`), permessi negati, compattazioni, anteprime.
 
-Nel terminale il registro tiene tutta la storia (le ultime 60 righe), **la più recente in alto**, e
-scorre dentro il suo box: rotella o frecce con il pannello selezionato; sotto il box una riga dice
-quante righe restano. Se gli altri box lasciano meno di 4 righe, o in un'app grafica, mostra le ultime
-righe che ci stanno (da 4 a 8), come prima.
+Il registro tiene tutta la storia (le ultime 60 righe), **la più recente in alto**, e mostra quante
+righe lo spazio gli lascia (almeno 4; vedi [Spazio dei box](#spazio-dei-box)). Se sono di più **scorre**
+come gli altri elenchi: `▲` `▼` nell'intestazione con le righe visibili (`1-8/42`), la barra di
+scorrimento cliccabile a destra, e la rotellina sul pannello.
 
 Il box si spegne con la cella `registro` nella riga dei pannelli del box principale (la scelta resta nelle sessioni
-successive): le sue righe vanno agli agenti, e la rotellina fa scorrere l'elenco degli agenti.
+successive): le sue righe vanno agli altri box, e la rotellina fa scorrere l'elenco degli agenti.
+
+## Spazio dei box
+
+AGENTI (come corsie), TASK IN BACKGROUND, SESSIONI, REGISTRO SESSIONE e i box dei permessi
+(file, shell, altro) si dividono tutte le righe
+che il pannello lascia libere dopo l'intestazione, il box principale e gli altri box. Ognuno ha prima il
+suo minimo (3 righe, 4 il registro, o meno se ha meno elementi), poi il resto va diviso in parti uguali
+tra quelli che hanno ancora elementi da mostrare: un box con pochi elementi prende solo quelli e lascia
+le altre righe agli altri. Un box spento, o vuoto, non prende righe. Così un box da solo può occupare
+tutta l'altezza disponibile, e quando ne apri un altro lo spazio si ridivide da sé. Affiancati, il
+registro sta sotto le due colonne: prende la parte che avrebbe nella colonna con meno spazio, e ogni
+colonna divide il resto tra i suoi box (i box dei permessi stanno a sinistra, sotto il box principale).
 
 ## Piani
 
@@ -428,7 +455,7 @@ Con il pannello selezionato (`ctrl+x tab`):
 | Tasto | Fa |
 | --- | --- |
 | `1`–`9` | espande la scheda di un agente (le corsie si espandono con un click) |
-| `f` `s` `a` | apre i dettagli dei permessi: file, shell, altro |
+| `f` `s` `a` | accende o spegne il box dei permessi: file, shell, altro |
 
 `/clear` azzera il pannello insieme alla conversazione.
 

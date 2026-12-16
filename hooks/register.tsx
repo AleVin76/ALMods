@@ -63,7 +63,7 @@ import {
   fmtResetIn,
   fmtSpeed,
   listOf,
-  logRows,
+
   marksIn,
   momentOf,
   normalize,
@@ -144,6 +144,8 @@ import {
   exploreWindow,
   scrollThumb,
   trackTop,
+  shareRows,
+  windowTop,
   isDeletableRel,
   MAX_TOUCHED,
   cleanOpen,
@@ -603,14 +605,29 @@ async function stepUpdates($: EngineInterface, dir: 1 | -1) {
 /** Key of the sessions and log boxes' on/off choice in the mod's own store, which every session reads. */
 const PANELS_KEY = 'pannelli'
 
-/** Rows of the background-tasks box: the running ones first, then the latest ended. */
-const TASK_ROWS = 9
-
 /** The stored choice into this session's view: a box switched off stays off in the next session. */
 async function loadPanels($: EngineInterface) {
   const stored = await $.store.get(PANELS_KEY).catch(() => undefined)
-  const p = typeof stored === 'object' && stored !== null ? (stored as { hideSessions?: unknown; hideLog?: unknown; hideAgents?: unknown; hideTasks?: unknown }) : {}
-  await update($, view, x => ({ ...normalize(DEFAULT_VIEW, x), hideSessions: p.hideSessions === true, hideLog: p.hideLog === true, hideAgents: p.hideAgents === true, hideTasks: p.hideTasks === true }))
+  const p = typeof stored === 'object' && stored !== null ? (stored as { hideSessions?: unknown; hideLog?: unknown; hideAgents?: unknown; hideTasks?: unknown; gate?: unknown }) : {}
+  await update($, view, x => ({ ...normalize(DEFAULT_VIEW, x), hideSessions: p.hideSessions === true, hideLog: p.hideLog === true, hideAgents: p.hideAgents === true, hideTasks: p.hideTasks === true, gateShown: gateList(p.gate) }))
+}
+
+/** The permissions families shown as boxes, as stored: known ones only, each once, in their own order. */
+const gateList = (x: unknown): Bucket[] => (['file', 'shell', 'other'] as const).filter(b => Array.isArray(x) && x.includes(b))
+
+/** The panels' choice as the store keeps it. */
+const panelsStored = (v: View) => ({ hideSessions: v.hideSessions === true, hideLog: v.hideLog === true, hideAgents: v.hideAgents === true, hideTasks: v.hideTasks === true, gate: gateList(v.gateShown) })
+
+/** Shows or hides one permissions family's box: this session's view now, the store for every later session. */
+async function toggleGate($: EngineInterface, b: Bucket) {
+  let next = normalize(DEFAULT_VIEW, undefined)
+  await update($, view, x => {
+    const y = normalize(DEFAULT_VIEW, x)
+    const shown = gateList(y.gateShown)
+    next = { ...y, gateShown: shown.includes(b) ? shown.filter(k => k !== b) : gateList([...shown, b]) }
+    return next
+  })
+  await $.store.set(PANELS_KEY, panelsStored(next)).catch(() => undefined)
 }
 
 /** Switches one box: this session's view now, the store for every later session. */
@@ -621,7 +638,7 @@ async function togglePanel($: EngineInterface, which: 'hideSessions' | 'hideLog'
     next = { ...y, [which]: !y[which] }
     return next
   })
-  await $.store.set(PANELS_KEY, { hideSessions: next.hideSessions === true, hideLog: next.hideLog === true, hideAgents: next.hideAgents === true, hideTasks: next.hideTasks === true }).catch(() => undefined)
+  await $.store.set(PANELS_KEY, panelsStored(next)).catch(() => undefined)
 }
 
 // ---------------------------------------------------------------- early compaction
@@ -910,11 +927,10 @@ async function confirmRecycle($: EngineInterface, root: string, rel: string) {
 type ExploreDrawn = { root: string; rows: number; entries: TreeEntry[]; sel: number; top: number; confirm: string | null }
 let exploreDrawn: ExploreDrawn | null = null
 
-/**
- * The agents' lanes as last drawn: how many there are, how many rows show, and whether the wheel moves them
- * (with the session log hidden nothing else in the pane scrolls). Null when no lane window is drawn.
- */
-let agentsDrawn: { n: number; rows: number; wheel: boolean } | null = null
+/** The agents' lanes as last drawn: how many there are and how many rows show. Null when no lane window is drawn. */
+let agentsDrawn: { n: number; rows: number } | null = null
+/** The session log as last drawn, newest on top: how many lines and how many rows show. Null when it is hidden. */
+let logDrawn: { n: number; rows: number } | null = null
 /**
  * The agent cards as last drawn, in order: keys 1-9 expand the card with that number. A card shows its #N on
  * its first row, so its description, the Button, carries no hotkey of its own. Empty when no cards are drawn.
@@ -1490,7 +1506,7 @@ export const register: Register = (on, options) => {
     // The permissions families by their initials, as hotkeys would, without the `f:` drawn before each cell.
     const fam = GATE_KEYS[e.key]
     if (gateDrawn && fam && !e.ctrl && !e.meta) {
-      void update($, view, x => ({ ...normalize(DEFAULT_VIEW, x), gateOpen: normalize(DEFAULT_VIEW, x).gateOpen === fam ? null : fam })).catch(() => {})
+      void toggleGate($, fam).catch(() => {})
       return {}
     }
     // The cards' numbers, as hotkeys would, without the number drawn before each description.
@@ -1546,9 +1562,18 @@ export const register: Register = (on, options) => {
 
   // The wheel over the explorer moves its list: the list is drawn as a window, so the pane itself never scrolls.
   on('ui.scroll', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
-    // The wheel over the dashboard moves the agents' lanes when the log, the pane's own scroller, is hidden.
+    // The wheel over the dashboard moves the session log, or the agents' lanes when the log is hidden or
+    // holds no more than it shows.
+    const lg = logDrawn
+    if (lg && lg.n > lg.rows) {
+      await update($, view, x => {
+        const y = normalize(DEFAULT_VIEW, x)
+        return { ...y, logTop: windowTop((y.logTop ?? 0) + e.by, lg.n, lg.rows) }
+      })
+      return {}
+    }
     const ag = agentsDrawn
-    if (ag?.wheel && ag.n > ag.rows) {
+    if (ag && ag.n > ag.rows) {
       await update($, view, x => {
         const y = normalize(DEFAULT_VIEW, x)
         return { ...y, agentsTop: laneScroll(y.agentsTop, e.by, ag.n, ag.rows) }
@@ -1582,6 +1607,7 @@ export const register: Register = (on, options) => {
       )
     }
     agentsDrawn = null
+    logDrawn = null
     cardsDrawn = []
     gateDrawn = false
     const hasClient = 'Client' in els
@@ -2042,6 +2068,7 @@ export const register: Register = (on, options) => {
       log: !!v.hideLog,
     }
     const panels = cfg.panels.filter(p => !isEmpty[p])
+    const gateShown = gateList(v.gateShown)
     const decider = m.mode === 'auto' ? 'classif.' : 'tu'
 
     // A box's activity in the inside top-right corner: a braille spinner turning while it works. The cell is
@@ -2486,29 +2513,27 @@ export const register: Register = (on, options) => {
       </Text>
     )
     // The three kinds of check as a table: a cell each, its name on the left and its count on the right.
-    // Three columns from 39 cells; below that a row each, the count still at the right.
-    const gateTable = (inner: number, open: Bucket | null) => {
+    // Three columns from 39 cells; below that a row each, the count still at the right. Each cell switches
+    // its family's box, as the panels row does its box: shown, the cell is filled in the gate's colour. A
+    // check of the family waiting on its answer turns the braille spinner at the right of the cell.
+    const gateTable = (inner: number, shown: Bucket[]) => {
       const isRow = inner >= 39
       const cellW = isRow ? Math.floor(inner / 3) : inner
       const cells = (['file', 'shell', 'other'] as const).map((b: Bucket, i) => {
         const tl = g.totals[b]
         const n = tl.rule + tl.ask + tl.cleared + tl.deny
-        // The open family's cell is filled in the gate's colour, its name and count in the inverse.
-        const isOpen = open === b
+        const isOpen = shown.includes(b)
+        const isWaiting = tl.ask > 0
         const ink = isOpen ? 'inverseText' : n === 0 ? C.faint : C.text
+        const sep = isRow && i > 0 ? 1 : 0
         return (
           <Box key={`gate-cell-${b}`} width={cellW} flexShrink={0}>
-            {isRow && i > 0 ? <Text color={C.faint}>│</Text> : null}
-            {/* The whole cell is the key: a press anywhere on it opens or closes the family. */}
-            <Button
-              key={`gate-${b}`}
-              plain
-              label={`${BUCKET_IT[b]}${isOpen ? ' ▾' : ''}`}
-              onPress={() => update($, view, x => ({ ...normalize(DEFAULT_VIEW, x), gateOpen: normalize(DEFAULT_VIEW, x).gateOpen === b ? null : b }))}
-            >
+            {sep ? <Text color={C.faint}>│</Text> : null}
+            {/* The whole cell is the key: a press anywhere on it shows or hides the family's box. */}
+            <Button key={`gate-${b}`} plain label={`${BUCKET_IT[b]}${isOpen ? ' ▾' : ''}`} onPress={() => toggleGate($, b)}>
               <Box
                 key={`gate-box-${b}`}
-                width={cellW - (isRow && i > 0 ? 1 : 0)}
+                width={cellW - sep - (isWaiting ? 2 : 0)}
                 justifyContent="space-between"
                 paddingX={1}
                 overflow="hidden"
@@ -2518,12 +2543,18 @@ export const register: Register = (on, options) => {
                   {`${BUCKET_IT[b]}${isOpen ? ' ▾' : ''}`}
                 </Text>
                 <Box flexShrink={0}>
-                  <Text color={ink} bold={n > 0 || isOpen}>
+                  <Text color={isWaiting && !isOpen ? C.amber : ink} bold={n > 0 || isOpen}>
                     {String(n)}
                   </Text>
                 </Box>
               </Box>
             </Button>
+            {/* A Button holds no live drawing: the spinner sits beside it, at the cell's right. */}
+            {isWaiting ? (
+              <Box key={`gate-wait-${b}`} width={2} flexShrink={0} justifyContent="flex-end">
+                {spin(`spin-gate-${b}`, true, C.amber)}
+              </Box>
+            ) : null}
           </Box>
         )
       })
@@ -2536,7 +2567,6 @@ export const register: Register = (on, options) => {
     const gatePanel = (w: number, isFramed = true) => {
       gateDrawn = true
       const strip = g.recent.slice(-Math.max(8, marksIn(w - 4, isTerminal)))
-      const open = v.gateOpen
       // The totals in words where they all fit, in numbers alone where they don't: the colours say which is which.
       const totalsOf = (isShort: boolean): Piece[] => [
         { spans: [{ text: '■', color: C.gate }, { text: isShort ? ` ${s.rule}` : ` ${s.rule} consentiti`, dim: true }] },
@@ -2560,26 +2590,51 @@ export const register: Register = (on, options) => {
           </Box>
           {strip.length === 0 ? <Text color={C.faint}>nessun controllo</Text> : markRow(strip.map(checkMark))}
           {line([...totals, !isShort && w >= 80 && g.recent.some(c => c.inSubagent) ? { spans: [{ text: 'tenue: nei subagenti', color: C.faint }] } : null], w - 4, 2)}
-          {gateTable(w - 4, open)}
-          {open
-            ? g.recent
-                .filter(c => c.bucket === open)
-                .slice(-5)
-                .map(c => (
-                  // The verdict sits in a box of its own width, not padded with spaces, which a graphical surface collapses.
-                  <Box width={w - 4} columnGap={1} overflow="hidden">
-                    <Box width={12} flexShrink={0}>
-                      <Text>
-                        <Text color={verdictColor(c)}>{c.verdict === 'deny' ? '✗ ' : '■ '}</Text>
-                        <Text color={C.dim}>{c.verdict === 'rule' ? 'consentito' : c.verdict === 'cleared' ? decider : c.verdict === 'ask' ? 'in attesa' : 'negato'}</Text>
-                      </Text>
-                    </Box>
-                    <Text dimColor={c.inSubagent} wrap="truncate">
-                      {shorten(c.detail, Math.max(10, w - 18))}
-                    </Text>
-                  </Box>
-                ))
-            : null}
+          {gateTable(w - 4, gateShown)}
+        </Box>
+      )
+    }
+
+    // A permissions family in a box of its own, under the box that holds the permissions: its checks,
+    // newest on top, each with its verdict; past the rows the layout gives it, the list scrolls.
+    const gateBox = (b: Bucket, w: number) => {
+      const iw = w - 4
+      const all = g.recent.filter(c => c.bucket === b).reverse()
+      const n = all.length
+      const rows = Math.min(n, gateN[b])
+      const top = windowTop(v.gateTop?.[b], n, rows)
+      const sc = scroller((y, to) => ({ ...y, gateTop: { ...(y.gateTop ?? {}), [b]: to } }), { head: `gbox-${b}`, cell: `gcheck-${b}` }, top, n, rows, C.gate)
+      const waiting = g.totals[b].ask
+      const isNarrow = iw < 36
+      return (
+        <Box key={`gbox-${b}`} flexDirection="column" borderStyle="round" borderColor={C.agent} paddingX={1} width={w}>
+          <Box justifyContent="space-between" width={iw}>
+            <Text color={C.gate} bold wrap="truncate">
+              {`${cfg.gateLabel} · ${BUCKET_IT[b].toUpperCase()}${isNarrow ? '' : ` · ${plural(n, 'controllo', 'controlli')}`}`}
+            </Text>
+            <Box flexShrink={0} columnGap={1}>
+              {waiting > 0 ? <Text color={C.amber}>{isNarrow ? `${waiting} att.` : `${waiting} in attesa`}</Text> : null}
+              {sc.head}
+              {spin(`spin-gbox-${b}`, waiting > 0, C.amber)}
+            </Box>
+          </Box>
+          {n === 0 ? <Text color={C.faint}>nessun controllo</Text> : null}
+          {all.slice(top, top + rows).map((c, j) => (
+            // The verdict sits in a box of its own width, not padded with spaces, which a graphical surface collapses.
+            <Box key={`gcheck-${b}-${c.id}-${j}`} width={iw} columnGap={1} overflow="hidden">
+              <Box width={12} flexShrink={0}>
+                <Text>
+                  <Text color={verdictColor(c)}>{c.verdict === 'deny' ? '✗ ' : '■ '}</Text>
+                  <Text color={C.dim}>{c.verdict === 'rule' ? 'consentito' : c.verdict === 'cleared' ? decider : c.verdict === 'ask' ? 'in attesa' : 'negato'}</Text>
+                </Text>
+              </Box>
+              <Text dimColor={c.inSubagent} wrap="truncate">
+                {shorten(c.detail, Math.max(10, iw - 14 - (sc.isScroll ? 2 : 0)))}
+              </Text>
+              {sc.isScroll ? <Box key={`gcheck-gap-${b}-${j}`} flexGrow={1} /> : null}
+              {sc.cell(j, `${c.id}-${j}`)}
+            </Box>
+          ))}
         </Box>
       )
     }
@@ -2691,7 +2746,7 @@ export const register: Register = (on, options) => {
         )
       }
       if (useLanes) {
-        agentsDrawn = { n, rows, wheel: !!v.hideLog }
+        agentsDrawn = { n, rows }
         // A lane is the agent's task, then context, tokens sent and tokens received in columns of their own,
         // the clock in a fixed five-column cell and one status cell: the spinner while the agent runs, its
         // mark once it ended. The task takes every column the others leave; when it would fall under 12,
@@ -2844,20 +2899,49 @@ export const register: Register = (on, options) => {
         </Box>
       ) : null
 
+    // ---- a list that scrolls in its box: where it stands and the arrows in the header, a scrollbar at the
+    // right of each row whose cells, pressed, bring the window to that point of the list.
+    const scroller = (which: 'tasksTop' | 'sessionsTop' | 'logTop' | ((y: View, to: number) => View), keys: { head: string; cell: string }, top: number, n: number, rows: number, color: string) => {
+      const isScroll = n > rows
+      const thumb = isScroll ? scrollThumb(top, n, rows) : null
+      const moveTo = (to: number) => () =>
+        update($, view, x => {
+          const y = normalize(DEFAULT_VIEW, x)
+          const at = windowTop(to, n, rows)
+          return typeof which === 'function' ? which(y, at) : { ...y, [which]: at }
+        })
+      const step = Math.max(1, rows - 1)
+      const head = isScroll ? (
+        <Box key={`${keys.head}-scroll`} flexShrink={0} columnGap={1}>
+          <Text color={C.faint}>{`${top + 1}-${top + rows}/${n}`}</Text>
+          <Button key={`${keys.head}-up`} plain dimColor={top === 0} label="▲" onPress={moveTo(top - step)} />
+          <Button key={`${keys.head}-down`} plain dimColor={top + rows >= n} label="▼" onPress={moveTo(top + step)} />
+        </Box>
+      ) : null
+      const isThumb = (j: number) => !!thumb && j >= thumb.start && j < thumb.start + thumb.size
+      const cell = (j: number, id: string) =>
+        isScroll ? (
+          <Box key={`${keys.cell}-sb-${id}`} width={1} flexShrink={0}>
+            <Button key={`${keys.cell}-track-${j}`} plain onPress={moveTo(trackTop(j, n, rows))}>
+              <Text color={isThumb(j) ? color : C.faint}>{isThumb(j) ? '┃' : '│'}</Text>
+            </Button>
+          </Box>
+        ) : null
+      return { isScroll, head, cell }
+    }
+
     // ---- background tasks: shells sent to the background, monitors, workflows
     const runningTasks = tk.filter(x => x.status === 'running')
     const tasksPanel = (w: number) => {
       const iw = w - 4
-      // The running ones first, then the latest that ended; a window of TASK_ROWS, past it the list scrolls.
+      // The running ones first, then the latest that ended; a window of the rows the layout gives the box,
+      // past it the list scrolls.
       const all = [...runningTasks, ...tk.filter(x => x.status !== 'running').reverse()]
       const n = all.length
-      const rows = Math.min(n, TASK_ROWS)
-      const top = Math.max(0, Math.min(n - rows, v.tasksTop ?? 0))
-      const isScroll = n > rows
+      const rows = Math.min(n, taskN)
+      const top = windowTop(v.tasksTop, n, rows)
       const shown = all.slice(top, top + rows)
-      const thumb = isScroll ? scrollThumb(top, n, rows) : null
-      const moveTo = (to: number) => () =>
-        update($, view, x => ({ ...normalize(DEFAULT_VIEW, x), tasksTop: Math.max(0, Math.min(n - rows, to)) }))
+      const sc = scroller('tasksTop', { head: 'tasks', cell: 'task' }, top, n, rows, C.main)
       const kindTag = (x: BgTask) => (x.kind === 'shell' ? 'sh' : x.kind === 'monitor' ? 'mon' : 'wf')
       const mark = (x: BgTask) =>
         x.status === 'running' ? { g: '◐', c: C.main } : x.status === 'completed' ? { g: '✓', c: C.gate } : x.status === 'killed' ? { g: '■', c: C.dim } : { g: '✗', c: C.warn }
@@ -2868,13 +2952,7 @@ export const register: Register = (on, options) => {
               {iw < 36 ? `TASK · ${runningTasks.length}/${tk.length}` : `TASK IN BACKGROUND · ${runningTasks.length} in corso`}
             </Text>
             <Box flexShrink={0} columnGap={1}>
-              {isScroll ? (
-                <Box key="tasks-scroll" flexShrink={0} columnGap={1}>
-                  <Text color={C.faint}>{`${top + 1}-${top + rows}/${n}`}</Text>
-                  <Button key="tasks-up" plain dimColor={top === 0} label="▲" onPress={moveTo(top - Math.max(1, rows - 1))} />
-                  <Button key="tasks-down" plain dimColor={top + rows >= n} label="▼" onPress={moveTo(top + Math.max(1, rows - 1))} />
-                </Box>
-              ) : null}
+              {sc.head}
               {spin('spin-tasks', runningTasks.length > 0, C.main)}
             </Box>
           </Box>
@@ -2901,16 +2979,7 @@ export const register: Register = (on, options) => {
                     <Text color={mk.c}>{mk.g}</Text>
                   </Box>
                 )}
-                {/* The scrollbar, as on the agents' lanes: a click on a cell brings the window to that point of the list. */}
-                {isScroll ? (
-                  <Box key={`task-sb-${x.id}`} width={1} flexShrink={0}>
-                    <Button key={`task-track-${j}`} plain onPress={moveTo(trackTop(j, n, rows))}>
-                      <Text color={thumb && j >= thumb.start && j < thumb.start + thumb.size ? C.main : C.faint}>
-                        {thumb && j >= thumb.start && j < thumb.start + thumb.size ? '┃' : '│'}
-                      </Text>
-                    </Button>
-                  </Box>
-                ) : null}
+                {sc.cell(j, x.id)}
               </Box>
             )
           })}
@@ -3000,66 +3069,109 @@ export const register: Register = (on, options) => {
       </Box>
     )
 
-    // ---- saved sessions of this project: a press resumes one, as /resume does
-    const shownSessions = ss.slice(0, 5)
-    const sessionsPanel = (w: number) => (
-      <Box flexDirection="column" borderStyle="round" borderColor={C.agent} paddingX={1} width={w}>
-        <Box justifyContent="space-between">
-          <Text color={C.agent} bold wrap="truncate">
-            SESSIONI
-          </Text>
-          <Box flexShrink={0}>
-            <Button key="sessions-refresh" plain label="aggiorna" dimColor onPress={() => refreshSessions($)} />
-          </Box>
-        </Box>
-        {shownSessions.map(x => (
-          <Box width={w - 4} columnGap={1} overflow="hidden">
-            <Box flexShrink={0}>
-              <Text color={C.faint}>{w - 4 >= 40 ? fmtWhen(x.mtimeMs) : fmtWhen(x.mtimeMs).slice(0, 5)}</Text>
+    // ---- saved sessions of this project: a press resumes one, as /resume does; past the rows the layout
+    // gives the box, the list scrolls.
+    const sessionsPanel = (w: number) => {
+      const iw = w - 4
+      const n = ss.length
+      const rows = Math.min(n, sessN)
+      const top = windowTop(v.sessionsTop, n, rows)
+      const sc = scroller('sessionsTop', { head: 'sessions', cell: 'session' }, top, n, rows, C.agent)
+      const whenW = iw >= 40 ? 11 : 5
+      return (
+        <Box flexDirection="column" borderStyle="round" borderColor={C.agent} paddingX={1} width={w}>
+          <Box justifyContent="space-between" width={iw}>
+            <Text color={C.agent} bold wrap="truncate">
+              SESSIONI
+            </Text>
+            <Box flexShrink={0} columnGap={1}>
+              {sc.head}
+              <Button key="sessions-refresh" plain label="aggiorna" dimColor onPress={() => refreshSessions($)} />
             </Box>
-            <Button
-              key={`session-${x.id}`}
-              plain
-              label={shorten(`⟲ ${x.title}`, Math.max(6, w - 4 - (w - 4 >= 40 ? 12 : 6)))}
-              onPress={async () => {
-                $.ui.toast(await resumeSession($, x.id))
-              }}
-            />
           </Box>
-        ))}
-        {ss.length > shownSessions.length ? <Text color={C.faint}>{`+${ss.length - shownSessions.length} · /almods sessioni`}</Text> : null}
-      </Box>
-    )
+          {ss.slice(top, top + rows).map((x, j) => (
+            <Box key={`session-row-${x.id}`} width={iw} columnGap={1} overflow="hidden">
+              <Box width={whenW} flexShrink={0}>
+                <Text color={C.faint}>{iw >= 40 ? fmtWhen(x.mtimeMs) : fmtWhen(x.mtimeMs).slice(0, 5)}</Text>
+              </Box>
+              <Box flexGrow={1} flexShrink={1} overflow="hidden">
+                <Button
+                  key={`session-${x.id}`}
+                  plain
+                  label={shorten(`⟲ ${x.title}`, Math.max(6, iw - whenW - 1 - (sc.isScroll ? 2 : 0)))}
+                  onPress={async () => {
+                    $.ui.toast(await resumeSession($, x.id))
+                  }}
+                />
+              </Box>
+              {sc.cell(j, x.id)}
+            </Box>
+          ))}
+        </Box>
+      )
+    }
 
-    // ---- log: whatever rows the other panels leave, 4 to 8
-    // The header, its gap on a graphical surface, the main box's last line and the gap above the log are a row each.
+    // ---- the rows of the boxes whose lists scroll: the agents' lanes, the background tasks, the saved
+    // sessions and the log share what the other boxes leave. Each has at least its least, then a box that
+    // holds little leaves the rest to the others; a box switched off leaves its rows to those still open.
+    // The header, its gap on a graphical surface and the main box with the architect and the gate stand
+    // apart from them: one above the other in a column, or the left column when side by side.
     const bodyRows = e.props.scroll?.bodyRows ?? e.viewport?.rows ?? 40
-    const sessRows = ss.length > 0 && !v.hideSessions ? 3 + shownSessions.length : 0
-    const prevRows = pv.length > 0 ? 3 + pv.length : 0
-    const taskRows = tk.length > 0 && !v.hideTasks ? 3 + Math.min(tk.length, TASK_ROWS) : 0
-    const sideRows = (expandedCard ? 9 : 0) + (lp.length ? 1 : 0) + sessRows + prevRows + taskRows
-    // Everything stacked but the agents and the log: the header, the main box with its last three lines,
-    // the architect, the gate.
-    const stackRows = headRows + headGap + 8 + (showArchitect ? 6 : 0) + 6 + (v.gateOpen ? 5 : 0) + sideRows
-    // The agents take what is left once the log keeps its 4 lines (its gap, frame and title are 4 more);
-    // side by side they share their column only with the boxes under them. Their box's frame and title
-    // take 3 rows.
-    const logMin = v.hideLog ? 0 : 8
-    const laneRows = Math.max(3, (isWide ? bodyRows - headRows - headGap - sideRows : bodyRows - stackRows) - logMin - 3)
-    const isLanes = cards.length > cardsFit((isWide ? colW : W) - 4, cfg.maxCards)
-    const agentRows = v.hideAgents || cards.length === 0 ? 0 : isLanes ? 3 + Math.min(cards.length, laneRows) : 8
-    const used = stackRows + 1 + agentRows + 3
-    const nLog = logRows(bodyRows, used)
     const allLines = viewed ? lines.filter(l => l.agentId === viewed) : lines
-    // In a terminal the log scrolls inside its box, newest on top, with the whole history kept; where the
-    // other panels leave it under 4 rows, or on another surface, it shows its last rows as before.
-    const isLogScroll = isTerminal && bodyRows - used >= 4
-    const shownLines = isLogScroll ? [...allLines].reverse() : allLines.slice(-nLog)
+    const isLanes = cards.length > cardsFit((isWide ? colW : W) - 4, cfg.maxCards)
+    const hasAgents = !v.hideAgents && cards.length > 0
+    const hasTasks = tk.length > 0 && !v.hideTasks
+    const hasSess = ss.length > 0 && !v.hideSessions
+    const hasLog = !v.hideLog
+    const headAll = headRows + headGap
+    const mainRows = 8 + (showArchitect ? 6 : 0) + 6
+    // The permissions families shown as boxes stand under the box that holds the permissions: in the left
+    // column when side by side. Each has its frame and title, 3 rows.
+    const gateBoxes = panels.includes('gate') ? gateShown : []
+    const gateFrames = gateBoxes.length * 3
+    const gateWants = gateBoxes.map(b => ({ want: Math.max(1, g.recent.filter(c => c.bucket === b).length), min: 3 }))
+    // Beside the lists: the previews, the other loops, the open agent, each list's frame and title, the
+    // agents' cards when they are not lanes. The log's gap, frame and title are 4 rows; one more is slack.
+    const sideRows =
+      (expandedCard ? 9 : 0) + (lp.length ? 1 : 0) + (pv.length > 0 ? 3 + pv.length : 0) + (hasAgents ? (isLanes ? 3 : 8) : 0) + (hasTasks ? 3 : 0) + (hasSess ? 3 : 0)
+    const logFrame = hasLog ? 5 : 0
+    const rightWants = [
+      { want: hasAgents && isLanes ? cards.length : 0, min: 3 },
+      { want: hasTasks ? tk.length : 0, min: 3 },
+      { want: hasSess ? ss.length : 0, min: 3 },
+    ]
+    const logWant = { want: hasLog ? Math.max(1, allLines.length) : 0, min: 4 }
+    let rightN: number[]
+    let gateRows: number[]
+    let logN: number
+    if (isWide) {
+      // Side by side the log runs under both columns. It takes the share it would have in the column
+      // shorter of room; each column then shares among its own boxes what the log leaves.
+      const leftFixed = mainRows + gateFrames
+      const room = bodyRows - headAll - logFrame
+      logN = Math.min(shareRows(room - leftFixed, [...gateWants, logWant]).slice(-1)[0]!, shareRows(room - sideRows, [...rightWants, logWant]).slice(-1)[0]!)
+      gateRows = shareRows(room - leftFixed - logN, gateWants)
+      rightN = shareRows(room - sideRows - logN, rightWants)
+    } else {
+      const all = shareRows(bodyRows - headAll - logFrame - sideRows - mainRows - gateFrames, [...rightWants, ...gateWants, logWant])
+      rightN = all.slice(0, 3)
+      gateRows = all.slice(3, 3 + gateWants.length)
+      logN = all.slice(-1)[0]!
+    }
+    const [laneRows, taskN, sessN] = rightN as [number, number, number]
+    const gateN: Record<Bucket, number> = { file: 0, shell: 0, other: 0 }
+    gateBoxes.forEach((b, i) => (gateN[b] = gateRows[i] ?? 0))
+    // The log, newest on top, its whole history kept: a window of its rows, past it the lines scroll.
+    const nLines = allLines.length
+    const logRowsN = Math.min(nLines, logN)
+    const logTop = windowTop(v.logTop, nLines, logRowsN)
+    const shownLines = [...allLines].reverse().slice(logTop, logTop + logRowsN)
     const colorOf = (l: LogLine) =>
       l.kind === 'error' ? C.warn : l.kind === 'consult' ? C.arch : l.who === WHO_MAIN ? C.main : l.who === WHO_GATE ? C.gate : l.who === WHO_YOU ? C.text : C.agent
     // Below 40 columns a line keeps its minute, not its second, and a shorter name.
+    const logSc = scroller('logTop', { head: 'log', cell: 'log' }, logTop, nLines, logRowsN, C.agent)
     const logRow = (w: number) => (l: LogLine, i: number) => (
-      <Box key={`log-${i}`}>
+      <Box key={`log-${i}`} width={w - 4} overflow="hidden">
         <Box width={w < 40 ? 6 : 9} flexShrink={0}>
           <Text color={C.faint}>{w < 40 ? fmtClock(l.at).slice(0, 5) : fmtClock(l.at)}</Text>
         </Box>
@@ -3071,23 +3183,25 @@ export const register: Register = (on, options) => {
         <Text color={l.kind === 'error' ? C.warn : C.text} wrap="truncate">
           {l.text}
         </Text>
+        {logSc.isScroll ? <Box key={`log-gap-${i}`} flexGrow={1} /> : null}
+        {logSc.cell(i, String(i))}
       </Box>
     )
-    const logPanel = (w: number) => (
-      <Box flexDirection="column" borderStyle="round" borderColor={C.agent} paddingX={1} marginTop={1} width={w}>
-        <Text dimColor wrap="truncate">
-          {viewed ? 'REGISTRO SESSIONE · QUESTO AGENTE' : 'REGISTRO SESSIONE'}
-        </Text>
-        {shownLines.length === 0 ? <Text color={C.faint}>ancora niente</Text> : null}
-        {isLogScroll && shownLines.length > 0 ? (
-          <Box key="log-scroll" flexDirection="column" overflowY="scroll">
-            {shownLines.map(logRow(w))}
+    const logPanel = (w: number) => {
+      logDrawn = { n: nLines, rows: logRowsN }
+      return (
+        <Box flexDirection="column" borderStyle="round" borderColor={C.agent} paddingX={1} marginTop={1} width={w}>
+          <Box justifyContent="space-between" width={w - 4}>
+            <Text dimColor wrap="truncate">
+              {viewed ? 'REGISTRO SESSIONE · QUESTO AGENTE' : 'REGISTRO SESSIONE'}
+            </Text>
+            {logSc.head}
           </Box>
-        ) : (
-          shownLines.map(logRow(w))
-        )}
-      </Box>
-    )
+          {shownLines.length === 0 ? <Text color={C.faint}>ancora niente</Text> : null}
+          {shownLines.map(logRow(w))}
+        </Box>
+      )
+    }
 
     const draw = (p: Panel, w: number) =>
       p === 'main'
@@ -3117,6 +3231,8 @@ export const register: Register = (on, options) => {
           <Box flexDirection="column">
             {draw(p, w)}
             {p === 'agents' ? expandedPanel(w) : null}
+            {/* The permissions families' boxes, under the box that holds the permissions. */}
+            {p === (isMerged('gate') ? 'main' : 'gate') && panels.includes('gate') ? gateShown.map(b => gateBox(b, w)) : null}
           </Box>
         ))}
       </Box>

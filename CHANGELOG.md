@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.25
+- SESSIONI e REGISTRO SESSIONE scorrono come agenti e task: `▲` `▼` nell'intestazione con le righe visibili e una barra di scorrimento cliccabile a destra. Sessioni ricordate fino a 25 (prima 8, 5 visibili); il registro scorre così anche nelle app grafiche, e la rotellina sul pannello muove il registro (gli agenti se il registro è spento o non scorre).
+- Spazio dei box: agenti (corsie), task, sessioni e registro si dividono tutte le righe libere; ognuno il suo minimo, poi il resto in parti uguali tra quelli che hanno ancora elementi. Un box spento o con pochi elementi lascia le sue righe agli altri; non c'è più il limite fisso di 9 task, 5 sessioni e 8 righe di registro.
+- Permessi: le celle `file` `shell` `altro` (e i tasti `f` `s` `a`) sono interruttori come quelli dei pannelli: ognuna accende un box suo, anche più di uno insieme, e la scelta resta nelle sessioni successive. Il box (`PERMESSI · SHELL · 12 controlli`) sta sotto il box principale, mostra tutte le verifiche della famiglia, la più recente in alto, e scorre come gli altri; prende la sua parte dello spazio libero. Una verifica in attesa fa girare l'indicatore braille (ambra) a destra della cella della sua famiglia.
+
 ## 0.2.24
 - Corsie degli agenti: tolto il numero davanti al compito (c'era solo sulle prime 9) e il suggerimento `1-N` nell'intestazione; si espandono con un click.
 - TASK IN BACKGROUND: 9 righe visibili (prima 6) e fino a 30 task ricordati (prima 12); oltre le 9 l'elenco scorre con `▲` `▼` nell'intestazione e una barra di scorrimento cliccabile a destra, come le corsie.

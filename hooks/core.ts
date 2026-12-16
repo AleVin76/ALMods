@@ -460,7 +460,7 @@ export const BUCKET_IT: Record<Bucket, string> = { file: 'file', shell: 'shell',
 export const projectKey = (cwd: string) => cwd.replace(/[^A-Za-z0-9]/g, '-')
 
 /** How many saved sessions the panel and `/almods sessioni` list. */
-export const MAX_SESSIONS = 8
+export const MAX_SESSIONS = 25
 
 const textOf = (content: unknown): string => {
   if (typeof content === 'string') return content
@@ -818,6 +818,35 @@ export const laneScroll = (top: number | null | undefined, by: number, n: number
   const to = Math.max(0, Math.min(last, laneTop(top, n, rows) + by))
   return to >= last ? null : to
 }
+
+/**
+ * Rows for the boxes whose lists scroll, out of the `budget` they share: each first its least (all it
+ * holds, when that is fewer), then what is left split evenly among those that still hold more, a box never
+ * past what it holds nor past its `cap`. A box that holds little gives its share to the others.
+ */
+export const shareRows = (budget: number, boxes: { want: number; min: number; cap?: number }[]): number[] => {
+  const got = boxes.map(b => Math.max(0, Math.min(b.want, b.min)))
+  const cap = boxes.map((b, i) => Math.max(got[i]!, Math.min(b.want, b.cap ?? b.want)))
+  let left = Math.trunc(budget) - got.reduce((t, x) => t + x, 0)
+  while (left > 0) {
+    const open = got.map((_, i) => i).filter(i => got[i]! < cap[i]!)
+    if (open.length === 0) break
+    const each = Math.floor(left / open.length)
+    if (each === 0) {
+      for (const i of open.slice(0, left)) got[i] = got[i]! + 1
+      break
+    }
+    for (const i of open) {
+      const add = Math.min(each, cap[i]! - got[i]!)
+      got[i] = got[i]! + add
+      left -= add
+    }
+  }
+  return got
+}
+
+/** The first row of a window of `rows` over `n`, kept inside the list. */
+export const windowTop = (top: number | null | undefined, n: number, rows: number) => Math.max(0, Math.min(n - rows, Math.trunc(top ?? 0)))
 
 /** How many log lines fit: what the other panels leave, never fewer than 4 nor more than 8. */
 export const logRows = (bodyRows: number, used: number) => Math.max(4, Math.min(8, bodyRows - used - 3))
