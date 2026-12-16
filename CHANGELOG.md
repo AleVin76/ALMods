@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.22
+- Intestazione: prima della versione, le unità dei token in ordine crescente, `tk < k < M` (`tk<k<M` sotto le 40 colonne), sempre visibili.
+- Box: tutti con gli angoli arrotondati e il bordo blu (il secondo colore del tema); niente più bordi verdi, rossi, doppi o attenuati.
+- PRINCIPALE: il turno sta dentro il box, sotto i grafici, dopo una linea; i permessi stanno in fondo allo stesso box, dopo una linea, quando hanno qualcosa da mostrare.
+
 ## 0.2.21
 - Corsie: in ogni colonna l'icona a sinistra e il numero allineato a destra, così `🧠` `↑` `↓` stanno in colonna.
 - Dettaglio dell'agente: `↗ apri la trascrizione` porta la trascrizione dell'agente nella vista principale; `↩ torna alla sessione` riporta alla conversazione.

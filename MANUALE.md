@@ -45,12 +45,14 @@ compare sopra il prompt come [riepilogo](#riepilogo-sopra-il-prompt). Con il pan
 
 In cima, a sinistra, il nome `▌ᴀʟᴍᴏᴅꜱ` in maiuscoletto dopo una barra colorata (`ᴀʟ` nel colore del modello
 principale, `ᴍᴏᴅꜱ` in quello degli agenti) e, se c'è un architetto, `· ARCHITETTO IN CONSULTO` o `REPERIBILE`;
-a destra la versione del plugin (`v0.2.17`). Sotto, dopo la stessa barra, una sola riga con la root del progetto e il path
+a destra le unità dei token usate nel pannello, dalla più piccola (`tk < k < M`: token, migliaia, milioni;
+`tk<k<M` sotto le 40 colonne, sempre visibili) e la versione del plugin (`v0.2.22`). Sotto, dopo la stessa barra, una sola riga con la root del progetto e il path
 corrente: il path prima della root è tenue e, se non entra, si accorcia in mezzo (`C:\Users\…\ALMods`, poi `…\ALMods`);
 il nome della root è in grassetto nel colore del modello principale. Se la sessione lavora in una sottocartella, segue
 il nome della cartella corrente in grassetto nel colore degli agenti, con `…` al posto delle cartelle intermedie
-(`C:\PRJ\ALMods\…\tests`); se è fuori dalla root, la segue dopo `→`. Se coincidono, si vede solo la root. Il modello e il suo stato sono nel box PRINCIPALE. Ogni ruolo ha il suo colore, preso dal tema: il titolo e il bordo dei box usano
-quello del modello principale, degli agenti, dei permessi o dell'architetto.
+(`C:\PRJ\ALMods\…\tests`); se è fuori dalla root, la segue dopo `→`. Se coincidono, si vede solo la root. Il modello e il suo stato sono nel box PRINCIPALE. Ogni ruolo ha il suo colore, preso dal tema: il titolo dei box usa
+quello del modello principale, degli agenti, dei permessi o dell'architetto. Tutti i box hanno gli angoli arrotondati e il bordo
+nel secondo colore del tema (blu, quello degli agenti).
 
 I tasti si riconoscono dalla sottolineatura (`esplora`, …) o sono icone (📦 🖌️ 📂 📋 🔧); le celle dei pannelli e dei permessi sono tasti per intero.
 
@@ -76,7 +78,7 @@ riga dei pannelli del box principale.
 
 | Elemento | Significato |
 | --- | --- |
-| **Bordo** | **verde** mentre il modello lavora, **rosso** quando è fermo |
+| **Bordo** | blu come tutti gli altri box; lo stato è nel titolo (`al lavoro` / `○ inattivo`) |
 | **Titolo** | il modello in uso; a destra `al lavoro` o `○ inattivo` e, nell'angolo, un indicatore braille (`⠋⠙⠹…`) che gira mentre il modello lavora, cambiando tra colori brillanti; da fermo la sua cella resta vuota, così il testo non si sposta |
 | **sforzo** | il livello di ragionamento (effort) dell'ultima richiesta: `low`, `medium`, `high`, `xhigh`/`max` |
 | **modo** | la modalità permessi (`default`, `auto`, `plan`, …) |
@@ -127,6 +129,8 @@ corrisponde al pattern `architectPattern` (per default `advisor|architect`).
 
 ## Permessi
 
+In fondo al box PRINCIPALE, separati da una linea, appena c'è almeno una verifica.
+
 Ogni verifica di permesso su una chiamata di tool è un quadratino:
 
 | Segno | Significato |
@@ -146,7 +150,7 @@ sempre mascherate (`•••`).
 
 ## Agenti
 
-I subagenti avviati dalla sessione, in un box con il bordo nel colore degli agenti e il titolo
+I subagenti avviati dalla sessione, in un box con il titolo
 `AGENTI · 2 in corso · 5 totali`. Mentre almeno un agente è in corso, nell'angolo interno in alto a
 destra gira lo stesso indicatore braille dei box principale e permessi (al posto delle vecchie linee
 animate sopra e sotto le schede).
@@ -166,7 +170,7 @@ animate sopra e sotto le schede).
      (input e cache di tutte le richieste, sommati), `↓` i token ricevuti (sommati); se non entrano
      cade prima `🧠`. `avvio…` prima della prima richiesta.
 
-  Tipo e modello sono nel dettaglio dell'agente. Numero e bordo rossi se ha esaurito i token di risposta (`max_tokens`).
+  Tipo e modello sono nel dettaglio dell'agente. Numero rosso se ha esaurito i token di risposta (`max_tokens`).
 - **Corsie**: con più agenti delle schede, ognuno diventa una riga:
   ```
   Write the parser tests      🧠 45.2k ↑ 1.2M ↓ 69.4k  1:42 ✓
@@ -186,7 +190,7 @@ animate sopra e sotto le schede).
   senza `🧠` e `↑`, se il box è stretto), `↗ apri la trascrizione`, che porta la trascrizione dell'agente nella
   vista principale come l'elenco dei task di Claude Code (`↩ torna alla sessione` per tornare), le ultime 3 chiamate di tool e
   l'inizio della risposta.
-- Mentre guardi la trascrizione di un agente, la sua scheda ha il bordo doppio e il registro mostra
+- Mentre guardi la trascrizione di un agente, il suo titolo è in grassetto e il registro mostra
   solo le sue righe.
 
 ## Task in background
@@ -220,7 +224,8 @@ di workflow, compattazioni e fork della memoria. `●` attivo, `✓` concluso.
 
 ## Turno
 
-Il riepilogo del turno in corso o dell'ultimo concluso.
+Il riepilogo del turno in corso o dell'ultimo concluso, dentro il box PRINCIPALE sotto i grafici, separato da una linea
+(non ha più un box suo).
 
 - In corso: `◐ opus 5.5 · turno 1:23 · 2 modifiche · 0 errori`.
 - Concluso: `✓ ultimo turno 2m10s · 1 agente · 3 modifiche · 0 errori · +$0.42` (il costo aggiunto dal turno).

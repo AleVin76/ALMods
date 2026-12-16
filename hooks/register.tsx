@@ -1711,14 +1711,14 @@ export const register: Register = (on, options) => {
             </Box>
           </Box>
           {artifacts.length > 0 ? (
-            <Box key="ex-artifacts" flexDirection="column" borderStyle="round" borderColor={C.main} paddingX={1} marginTop={1} width={W}>
+            <Box key="ex-artifacts" flexDirection="column" borderStyle="round" borderColor={C.agent} paddingX={1} marginTop={1} width={W}>
               <Text color={C.main} bold>
                 artefatti e file di questa sessione
               </Text>
               {artifacts}
             </Box>
           ) : null}
-          <Box key="ex-files" flexDirection="column" borderStyle="round" borderColor={C.faint} paddingX={1} marginTop={1} width={W}>
+          <Box key="ex-files" flexDirection="column" borderStyle="round" borderColor={C.agent} paddingX={1} marginTop={1} width={W}>
             <Text color={C.dim} wrap="truncate-start">
               {crumbs}
             </Text>
@@ -1802,7 +1802,7 @@ export const register: Register = (on, options) => {
         const tail = pr.pct === null ? 'nessun passo' : `${pr.done}/${pr.total} · ${pr.pct}%`
         const b = bar(pr.pct, W - 4 - tail.length - 1)
         return (
-          <Box key={`plan-${i}`} flexDirection="column" borderStyle="round" borderColor={isOpen ? color : C.faint} paddingX={1} width={W} flexShrink={0}>
+          <Box key={`plan-${i}`} flexDirection="column" borderStyle="round" borderColor={C.agent} paddingX={1} width={W} flexShrink={0}>
             <Box justifyContent="space-between" columnGap={1}>
               <Box flexGrow={1} overflow="hidden">
                 <Button
@@ -1894,7 +1894,7 @@ export const register: Register = (on, options) => {
           void tryPlay(file)
         }
         return (
-          <Box key={`snd-${k}`} flexDirection="column" borderStyle="round" borderColor={c.on ? C.gate : C.faint} paddingX={1} marginTop={1} width={W}>
+          <Box key={`snd-${k}`} flexDirection="column" borderStyle="round" borderColor={C.agent} paddingX={1} marginTop={1} width={W}>
             <Box justifyContent="space-between">
               <Text color={c.on ? C.gate : C.dim} bold wrap="truncate">
                 {SOUND_LABEL[k]}
@@ -1951,7 +1951,7 @@ export const register: Register = (on, options) => {
               CONTESTO
             </Text>
           </Box>
-          <Box key="limit-box" flexDirection="column" borderStyle="round" borderColor={limit.on ? C.gate : C.faint} paddingX={1} marginTop={1} width={W}>
+          <Box key="limit-box" flexDirection="column" borderStyle="round" borderColor={C.agent} paddingX={1} marginTop={1} width={W}>
             <Box justifyContent="space-between">
               <Text color={limit.on ? C.gate : C.dim} bold wrap="truncate">
                 compattazione anticipata
@@ -1985,7 +1985,7 @@ export const register: Register = (on, options) => {
               AGGIORNAMENTI
             </Text>
           </Box>
-          <Box key="upd-box" flexDirection="column" borderStyle="round" borderColor={updOn && at ? C.gate : C.faint} paddingX={1} marginTop={1} width={W}>
+          <Box key="upd-box" flexDirection="column" borderStyle="round" borderColor={C.agent} paddingX={1} marginTop={1} width={W}>
             <Box justifyContent="space-between">
               <Text color={updOn && at ? C.gate : C.dim} bold wrap="truncate">
                 controllo periodico
@@ -2161,6 +2161,19 @@ export const register: Register = (on, options) => {
         idle: '',
       }
     }
+    // The turn and the permissions sit inside the main box, under a rule, when it is drawn and they have something to show.
+    const isMerged = (p: Panel) => panels.includes('main') && panels.includes(p)
+    const rule = (key: string, w: number) => (
+      <Box key={key} width={w} overflow="hidden">
+        {/* A row of dashes reads the same wherever it is cut. */}
+        <Text color={C.faint} wrap="truncate-middle">
+          {'─'.repeat(Math.max(1, w))}
+        </Text>
+      </Box>
+    )
+    // A box of its own, or, inside another, its body in that box's inner width.
+    const frame = (isFramed: boolean, w: number) =>
+      isFramed ? { borderStyle: 'round' as const, borderColor: C.agent, paddingX: 1, width: w } : { width: w - 4 }
     const mainPanel = (w: number) => {
       const inner = w - 4
       // Two counters a row from 40 cells, one a row below that.
@@ -2211,7 +2224,7 @@ export const register: Register = (on, options) => {
       const hint = compact ? compactHint(u) : ''
       const hintW = Math.min(inner, cellWidth(hint) + 2)
       return (
-        <Box flexDirection="column" borderStyle="round" borderColor={m.isRunning ? C.gate : C.warn} paddingX={1} width={w}>
+        <Box flexDirection="column" borderStyle="round" borderColor={C.agent} paddingX={1} width={w}>
           <Box justifyContent="space-between">
             <Text color={C.main} bold wrap="truncate">
               PRINCIPALE · {modelName}
@@ -2270,6 +2283,8 @@ export const register: Register = (on, options) => {
               {r.map(cellBox)}
             </Box>
           ))}
+          {/* The turn, now or the last one, under the graphs: no box of its own beside the main one. */}
+          {isMerged('receipt') ? [rule('main-receipt-rule', inner), receiptPanel(w, false)] : null}
           {/* Below 30 cells the three page buttons take the whole row, a cell apart. */}
           <Box key="main-last" width={inner} justifyContent={inner >= 30 ? 'space-between' : 'flex-end'} columnGap={1}>
             {inner >= 30 ? (
@@ -2381,6 +2396,8 @@ export const register: Register = (on, options) => {
               </Box>
             )
           })()}
+          {/* The permissions in the same box, under a rule, once they have something to show. */}
+          {isMerged('gate') ? [rule('main-gate-rule', inner), gatePanel(w, false)] : null}
           {/* One filled row over the title, right above the count: no live counter redraws it, and its own
               background hides what is under it. Last, so it paints over what comes before it. */}
           {compact ? (
@@ -2409,7 +2426,7 @@ export const register: Register = (on, options) => {
       // Both ends are anchors (the first consult, now): should it run past its box, it asks to lose the middle.
       const tl = consultTimeline(a, now, Math.max(8, w - 4))
       return (
-        <Box flexDirection="column" borderStyle="round" borderColor={C.arch} paddingX={1} width={w}>
+        <Box flexDirection="column" borderStyle="round" borderColor={C.agent} paddingX={1} width={w}>
           <Box justifyContent="space-between">
             <Text color={C.arch} bold wrap="truncate">
               {cfg.architectLabel} · {advising ? 'in consulto' : 'reperibile'}
@@ -2515,7 +2532,7 @@ export const register: Register = (on, options) => {
         </Box>
       )
     }
-    const gatePanel = (w: number) => {
+    const gatePanel = (w: number, isFramed = true) => {
       gateDrawn = true
       const strip = g.recent.slice(-Math.max(8, marksIn(w - 4, isTerminal)))
       const open = v.gateOpen
@@ -2530,7 +2547,7 @@ export const register: Register = (on, options) => {
       const isShort = piecesThatFit(words.map(p => ({ width: widthOf(p) })), w - 4, 2) < words.length
       const totals = isShort ? totalsOf(true) : words
       return (
-        <Box flexDirection="column" borderStyle="round" borderColor={C.gate} paddingX={1} width={w}>
+        <Box key="gate-body" flexDirection="column" {...frame(isFramed, w)}>
           <Box justifyContent="space-between">
             <Text color={C.gate} bold wrap="truncate">
               {cfg.gateLabel} · verifiche
@@ -2760,9 +2777,8 @@ export const register: Register = (on, options) => {
               return (
                 <Box
                   flexDirection="column"
-                  borderStyle={isViewed ? 'double' : 'round'}
-                  borderColor={c.lastStop === 'max_tokens' ? C.warn : C.agent}
-                  borderDimColor={c.status !== 'running' && !isViewed}
+                  borderStyle="round"
+                  borderColor={C.agent}
                   width={cardW}
                   paddingX={1}
                 >
@@ -2790,7 +2806,7 @@ export const register: Register = (on, options) => {
     const expandedCard = cards.find(c => c.id === v.expanded)
     const expandedPanel = (w: number) =>
       expandedCard ? (
-        <Box flexDirection="column" borderStyle="single" borderColor={C.agent} paddingX={1} width={w}>
+        <Box flexDirection="column" borderStyle="round" borderColor={C.agent} paddingX={1} width={w}>
           <Text bold wrap="wrap">
             {expandedCard.description || expandedCard.type}
           </Text>
@@ -2827,7 +2843,7 @@ export const register: Register = (on, options) => {
       const mark = (x: BgTask) =>
         x.status === 'running' ? { g: '◐', c: C.main } : x.status === 'completed' ? { g: '✓', c: C.gate } : x.status === 'killed' ? { g: '■', c: C.dim } : { g: '✗', c: C.warn }
       return (
-        <Box key="tasks-box" flexDirection="column" borderStyle="round" borderColor={C.main} borderDimColor={runningTasks.length === 0} paddingX={1} width={w}>
+        <Box key="tasks-box" flexDirection="column" borderStyle="round" borderColor={C.agent} paddingX={1} width={w}>
           <Box justifyContent="space-between" width={iw}>
             <Text color={C.main} bold wrap="truncate">
               {iw < 36 ? `TASK · ${runningTasks.length}/${tk.length}` : `TASK IN BACKGROUND · ${runningTasks.length} in corso`}
@@ -2885,10 +2901,10 @@ export const register: Register = (on, options) => {
     }
 
     // ---- receipt: the turn now, or the last one
-    const receiptPanel = (w: number) => {
+    const receiptPanel = (w: number, isFramed = true) => {
       const isReview = t.isReviewing
       return (
-        <Box flexDirection="column" borderStyle="round" borderColor={C.main} borderDimColor={!m.isRunning && !isReview} paddingX={1} width={w}>
+        <Box key="receipt-body" flexDirection="column" {...frame(isFramed, w)}>
           {m.isRunning ? (
             <Box width={w - 4} columnGap={1} overflow="hidden">
               <Text color={C.main} wrap="truncate">{`◐ ${modelName.toLowerCase()} · turno`}</Text>
@@ -2921,7 +2937,7 @@ export const register: Register = (on, options) => {
 
     // ---- artifacts published in this session: the link opens in the browser
     const previewsPanel = (w: number) => (
-      <Box flexDirection="column" borderStyle="round" borderColor={C.main} paddingX={1} width={w}>
+      <Box flexDirection="column" borderStyle="round" borderColor={C.agent} paddingX={1} width={w}>
         <Box justifyContent="space-between">
           <Text color={C.main} bold wrap="truncate">
             anteprime
@@ -3020,7 +3036,7 @@ export const register: Register = (on, options) => {
       </Box>
     )
     const logPanel = (w: number) => (
-      <Box flexDirection="column" borderStyle="round" borderColor={C.faint} paddingX={1} marginTop={1} width={w}>
+      <Box flexDirection="column" borderStyle="round" borderColor={C.agent} paddingX={1} marginTop={1} width={w}>
         <Text dimColor wrap="truncate">
           {viewed ? 'REGISTRO SESSIONE · QUESTO AGENTE' : 'REGISTRO SESSIONE'}
         </Text>
@@ -3041,7 +3057,7 @@ export const register: Register = (on, options) => {
         : p === 'architect'
           ? architectPanel(w)
           : p === 'gate'
-            ? gatePanel(w)
+            ? isMerged('gate') ? null : gatePanel(w)
             : p === 'agents'
               ? agentsPanel(w)
               : p === 'tasks'
@@ -3049,7 +3065,7 @@ export const register: Register = (on, options) => {
               : p === 'loops'
                 ? loopsPanel(w)
                 : p === 'receipt'
-                  ? receiptPanel(w)
+                  ? isMerged('receipt') ? null : receiptPanel(w)
                   : p === 'previews'
                     ? previewsPanel(w)
                     : p === 'sessions'
@@ -3179,6 +3195,9 @@ export const register: Register = (on, options) => {
       column(panels, W)
     )
 
+    const unitsText = W >= 40 ? 'tk < k < M' : 'tk<k<M'
+    const hasVer = !!verText && W >= 30
+    const headRightW = cellWidth(unitsText) + (hasVer ? 2 + cellWidth(verText) : 0)
     return (
       <Box flexDirection="column" width={W}>
         {/* Below 40 columns the frame's own title names the pane, so the header starts at the model.
@@ -3204,14 +3223,14 @@ export const register: Register = (on, options) => {
                 }
               : null,
           ],
-          verText && W >= 30 ? W - cellWidth(verText) - 1 : W,
+          W - headRightW - 1,
           1,
         )}
-        {verText && W >= 30 ? (
-          <Box key="head-ver" flexShrink={0}>
-            <Text color={C.dim}>{verText}</Text>
-          </Box>
-        ) : null}
+        <Box key="head-right" flexShrink={0} columnGap={2}>
+          {/* The token units the pane writes, smallest first; always shown, tighter below 40 columns. */}
+          <Text key="head-units" color={C.faint}>{unitsText}</Text>
+          {hasVer ? <Text key="head-ver" color={C.dim}>{verText}</Text> : null}
+        </Box>
         </Box>
         {/* One row under the name: the path before the root faint, shortened in the middle when it doesn't
             fit; the root's name bold in the main colour; then, when the session runs in another folder, `…` for
