@@ -156,7 +156,7 @@ modello lavora, nell'angolo in alto a destra gira l'indicatore braille, come nel
 
 Ogni cella intera è un interruttore, come quelle della riga dei pannelli: premendola in un punto
 qualsiasi (o con i tasti `f`, `s`, `a`) **accende o spegne il box di quella famiglia**, e la cella
-accesa si riempie di verde, senza altri segni. Si possono accendere più famiglie insieme; la scelta resta nelle
+accesa si riempie del colore principale del tema, come le celle dei pannelli; spenta resta attenuata. Si possono accendere più famiglie insieme; la scelta resta nelle
 sessioni successive. Quando una verifica della famiglia è **in attesa** di risposta, a destra della sua
 cella gira l'indicatore braille (ambra) e il numero diventa ambra.
 

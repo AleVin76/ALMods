@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.29
+- Permessi: le celle `file` `shell` `altro` hanno lo stesso aspetto di quelle dei pannelli (agenti, task, …): spente attenuate, accese piene del colore principale del tema.
+
 ## 0.2.28
 - Cornice disegnata: il terminale dipinge il bordo di un box sopra il suo contenuto, e copriva il titolo spostato sul bordo (PRINCIPALE spariva) e gli angoli `├` `┤`. Ora bordi superiore, divisori e bordo inferiore sono righe vere (`╭─ PRINCIPALE ─╮`, `├─ TASK ─┤`, `╰──╯`) e i lati due colonne `│` sovrapposte.
 

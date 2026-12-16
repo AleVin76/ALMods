@@ -2619,7 +2619,8 @@ export const register: Register = (on, options) => {
         const n = tl.rule + tl.ask + tl.cleared + tl.deny
         const isOpen = shown.includes(b)
         const isWaiting = tl.ask > 0
-        const ink = isOpen ? 'inverseText' : n === 0 ? C.faint : C.text
+        // As the panels' cells: shown, filled with the theme's main colour; hidden, plain and dim.
+        const ink = isOpen ? 'inverseText' : C.faint
         const sep = isRow && i > 0 ? 1 : 0
         return (
           <Box key={`gate-cell-${b}`} width={cellW} flexShrink={0}>
@@ -2632,13 +2633,13 @@ export const register: Register = (on, options) => {
                 justifyContent="space-between"
                 paddingX={1}
                 overflow="hidden"
-                {...(isOpen ? { backgroundColor: C.gate } : {})}
+                {...(isOpen ? { backgroundColor: C.main } : {})}
               >
-                <Text color={ink} bold={isOpen} underline>
+                <Text color={ink} bold={isOpen} underline wrap="truncate">
                   {BUCKET_IT[b]}
                 </Text>
                 <Box flexShrink={0}>
-                  <Text color={isWaiting && !isOpen ? C.amber : ink} bold={n > 0 || isOpen}>
+                  <Text color={isWaiting && !isOpen ? C.amber : ink} bold={isOpen}>
                     {String(n)}
                   </Text>
                 </Box>
