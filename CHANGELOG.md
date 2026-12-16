@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.24
+- Corsie degli agenti: tolto il numero davanti al compito (c'era solo sulle prime 9) e il suggerimento `1-N` nell'intestazione; si espandono con un click.
+- TASK IN BACKGROUND: 9 righe visibili (prima 6) e fino a 30 task ricordati (prima 12); oltre le 9 l'elenco scorre con `▲` `▼` nell'intestazione e una barra di scorrimento cliccabile a destra, come le corsie.
+- Corsie: la barra di scorrimento a destra si clicca: ogni punto porta l'elenco alla posizione corrispondente; la parte visibile (`┃`) nel colore degli agenti.
+
 ## 0.2.23
 - Intestazione: le unità dei token in grigio, come prima la versione; la versione in grassetto nel colore del testo, come il costo.
 

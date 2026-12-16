@@ -1473,6 +1473,13 @@ export function scrollThumb(top: number, n: number, rows: number): { start: numb
   return { start: Math.max(0, Math.min(rows - size, start)), size }
 }
 
+/** The window's first row that a click on cell `cell` of a `rows`-cell scrollbar asks for: the top cell the list's start, the last its end. */
+export function trackTop(cell: number, n: number, rows: number): number {
+  if (n <= rows || rows <= 1) return 0
+  const c = Math.max(0, Math.min(rows - 1, cell))
+  return Math.round((c * (n - rows)) / (rows - 1))
+}
+
 /** A path the explorer may send to the Recycle Bin: under the project and not the project itself. */
 export const isDeletableRel = (rel: string) => {
   const c = cleanRel(rel)
@@ -1482,7 +1489,7 @@ export const isDeletableRel = (rel: string) => {
 // ---------------------------------------------------------------- background tasks
 
 /** How many background tasks the box keeps: the running ones and the latest that ended. */
-export const MAX_TASKS = 12
+export const MAX_TASKS = 30
 
 /** A task as stored, read leniently: null when it has no id. */
 export const normalizeTask = (x: unknown): BgTask | null => {

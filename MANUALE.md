@@ -184,8 +184,9 @@ animate sopra e sotto le schede).
   Se il compito resterebbe sotto le 12 colonne cadono, nell'ordine, `🧠`, `↑` e la durata.
 - Le corsie prendono tutte le righe lasciate dagli altri box. Se gli agenti sono di più, l'elenco
   **scorre**: `▲` `▼` nell'intestazione (con `3-12/20`, le righe visibili), barra di scorrimento a
-  destra; con il registro spento anche la rotellina. Finché non scorri resta sugli agenti più recenti.
-- Tasti **`1`–`9`** (o un click su scheda o corsia): espandono un agente con il compito completo, tipo,
+  destra (un click su un punto della barra porta l'elenco lì: in cima l'inizio, in fondo la fine);
+  con il registro spento anche la rotellina. Le corsie non hanno numeri. Finché non scorri resta sugli agenti più recenti.
+- Tasti **`1`–`9`** sulle schede (o un click su scheda o corsia): espandono un agente con il compito completo, tipo,
   modello, stato e passi, `🧠 45.2k contesto │ ↑ 1.2M inviati │ ↓ 69.4k ricevuti` (senza i nomi, o
   senza `🧠` e `↑`, se il box è stretto), `↗ apri la trascrizione`, che porta la trascrizione dell'agente nella
   vista principale come l'elenco dei task di Claude Code (`↩ torna alla sessione` per tornare), le ultime 3 chiamate di tool e
@@ -209,7 +210,10 @@ Il lavoro che la conversazione principale lascia girare in background, in un box
 - **Cosa compare**: i comandi shell mandati in background (`sh`, Bash o PowerShell con
   `run_in_background` o `ctrl+b`), i monitor (`mon`) e i workflow (`wf`). I subagenti in background
   restano nel box AGENTI.
-- **Righe**: prima quelli in corso, poi gli ultimi finiti, al massimo 6. A destra da quanto gira, o
+- **Righe**: prima quelli in corso, poi gli ultimi finiti (il box ne ricorda fino a 30), 9 alla volta.
+  Se sono di più l'elenco **scorre** come le corsie degli agenti: `▲` `▼` nell'intestazione (con
+  `1-9/14`, le righe visibili) e a destra la barra di scorrimento, che si clicca per portare l'elenco
+  a quel punto. A destra da quanto gira, o
   quanto è durato, in una cella fissa di 5 colonne; dopo il tempo l'indicatore braille mentre il task è
   in corso, poi come è finito: `✓` finito, `✗` fallito, `■` fermato.
 - **Fine**: arriva con la notifica che Claude Code manda quando il task termina, o quando viene fermato
@@ -423,7 +427,7 @@ Con il pannello selezionato (`ctrl+x tab`):
 
 | Tasto | Fa |
 | --- | --- |
-| `1`–`9` | espande la scheda o la corsia di un agente (nelle corsie, contando dalla prima visibile) |
+| `1`–`9` | espande la scheda di un agente (le corsie si espandono con un click) |
 | `f` `s` `a` | apre i dettagli dei permessi: file, shell, altro |
 
 `/clear` azzera il pannello insieme alla conversazione.

@@ -118,7 +118,7 @@ export type Receipt = {
 
 export type Layout = 'auto' | 'compact' | 'wide' | 'mini'
 
-export type View = { expanded: string | null; gateOpen: Bucket | null; layout: Layout | null; page?: Page; planOpen?: string | null; exploreOpen?: string[]; exploreSel?: number; exploreTop?: number; exploreConfirm?: string | null; hideSessions?: boolean; hideLog?: boolean; hideAgents?: boolean; hideTasks?: boolean; agentsTop?: number | null }
+export type View = { expanded: string | null; gateOpen: Bucket | null; layout: Layout | null; page?: Page; planOpen?: string | null; exploreOpen?: string[]; exploreSel?: number; exploreTop?: number; exploreConfirm?: string | null; hideSessions?: boolean; hideLog?: boolean; hideAgents?: boolean; hideTasks?: boolean; agentsTop?: number | null; tasksTop?: number }
 
 /** What the pane shows: the dashboard, or the sounds setup page. */
 /** `suoni` is the setup page's former name, kept so a stored view still opens it. */

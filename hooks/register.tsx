@@ -143,6 +143,7 @@ import {
   exploreScroll,
   exploreWindow,
   scrollThumb,
+  trackTop,
   isDeletableRel,
   MAX_TOUCHED,
   cleanOpen,
@@ -603,7 +604,7 @@ async function stepUpdates($: EngineInterface, dir: 1 | -1) {
 const PANELS_KEY = 'pannelli'
 
 /** Rows of the background-tasks box: the running ones first, then the latest ended. */
-const TASK_ROWS = 6
+const TASK_ROWS = 9
 
 /** The stored choice into this session's view: a box switched off stays off in the next session. */
 async function loadPanels($: EngineInterface) {
@@ -2657,6 +2658,11 @@ export const register: Register = (on, options) => {
           const y = normalize(DEFAULT_VIEW, x)
           return { ...y, agentsTop: laneScroll(y.agentsTop, by, n, rows) }
         })
+      const jumpTo = (cell: number) => () =>
+        update($, view, x => {
+          const t = trackTop(cell, n, rows)
+          return { ...normalize(DEFAULT_VIEW, x), agentsTop: t >= n - rows ? null : t }
+        })
       const header = (
         <Box justifyContent="space-between" width={w}>
           <Text color={C.agent} bold wrap="truncate">
@@ -2671,7 +2677,7 @@ export const register: Register = (on, options) => {
                 <Button key="agents-down" plain dimColor={top + rows >= n} label="▼" onPress={scrollBy(Math.max(1, rows - 1))} />
               </Box>
             ) : null}
-            {cards.length > 0 ? <Text color={C.faint}>{`1-${Math.min(useLanes ? rows : fit, 9)}${isNarrow || isScroll ? '' : ' espandi'}`}</Text> : null}
+            {cards.length > 0 && !useLanes ? <Text color={C.faint}>{`1-${Math.min(fit, 9)}${isNarrow ? '' : ' espandi'}`}</Text> : null}
             {spin('spin-agents', running.length > 0, C.agent)}
           </Box>
         </Box>
@@ -2721,7 +2727,7 @@ export const register: Register = (on, options) => {
                 <Box columnGap={1} width={w}>
                   {/* The lane open below is its task in bold, in the agents' colour. */}
                   <Box width={labelW} flexShrink={0}>
-                    <Button key={`card-${c.id}`} plain {...(j < 9 ? { hotkey: String(j + 1) } : {})} onPress={expandOnPress(c.id)}>
+                    <Button key={`card-${c.id}`} plain onPress={expandOnPress(c.id)}>
                       <Text underline bold={isViewed} {...(isViewed ? { color: C.agent } : {})}>
                         {shorten(cardTitle(c), labelW - 3)}
                       </Text>
@@ -2756,7 +2762,12 @@ export const register: Register = (on, options) => {
                   )}
                   {isScroll ? (
                     <Box key={`lane-sb-${c.id}`} flexGrow={1} justifyContent="flex-end">
-                      <Text color={C.faint}>{thumb && j >= thumb.start && j < thumb.start + thumb.size ? '┃' : '│'}</Text>
+                      {/* The scrollbar: a click on a cell of the track brings the window to that point of the list. */}
+                      <Button key={`lane-track-${j}`} plain onPress={jumpTo(j)}>
+                        <Text color={thumb && j >= thumb.start && j < thumb.start + thumb.size ? C.agent : C.faint}>
+                          {thumb && j >= thumb.start && j < thumb.start + thumb.size ? '┃' : '│'}
+                        </Text>
+                      </Button>
                     </Box>
                   ) : null}
                 </Box>
@@ -2837,8 +2848,16 @@ export const register: Register = (on, options) => {
     const runningTasks = tk.filter(x => x.status === 'running')
     const tasksPanel = (w: number) => {
       const iw = w - 4
-      // The running ones first, then the latest that ended; no more than TASK_ROWS.
-      const shown = [...runningTasks, ...tk.filter(x => x.status !== 'running').reverse()].slice(0, TASK_ROWS)
+      // The running ones first, then the latest that ended; a window of TASK_ROWS, past it the list scrolls.
+      const all = [...runningTasks, ...tk.filter(x => x.status !== 'running').reverse()]
+      const n = all.length
+      const rows = Math.min(n, TASK_ROWS)
+      const top = Math.max(0, Math.min(n - rows, v.tasksTop ?? 0))
+      const isScroll = n > rows
+      const shown = all.slice(top, top + rows)
+      const thumb = isScroll ? scrollThumb(top, n, rows) : null
+      const moveTo = (to: number) => () =>
+        update($, view, x => ({ ...normalize(DEFAULT_VIEW, x), tasksTop: Math.max(0, Math.min(n - rows, to)) }))
       const kindTag = (x: BgTask) => (x.kind === 'shell' ? 'sh' : x.kind === 'monitor' ? 'mon' : 'wf')
       const mark = (x: BgTask) =>
         x.status === 'running' ? { g: '◐', c: C.main } : x.status === 'completed' ? { g: '✓', c: C.gate } : x.status === 'killed' ? { g: '■', c: C.dim } : { g: '✗', c: C.warn }
@@ -2848,9 +2867,18 @@ export const register: Register = (on, options) => {
             <Text color={C.main} bold wrap="truncate">
               {iw < 36 ? `TASK · ${runningTasks.length}/${tk.length}` : `TASK IN BACKGROUND · ${runningTasks.length} in corso`}
             </Text>
-            <Box flexShrink={0}>{spin('spin-tasks', runningTasks.length > 0, C.main)}</Box>
+            <Box flexShrink={0} columnGap={1}>
+              {isScroll ? (
+                <Box key="tasks-scroll" flexShrink={0} columnGap={1}>
+                  <Text color={C.faint}>{`${top + 1}-${top + rows}/${n}`}</Text>
+                  <Button key="tasks-up" plain dimColor={top === 0} label="▲" onPress={moveTo(top - Math.max(1, rows - 1))} />
+                  <Button key="tasks-down" plain dimColor={top + rows >= n} label="▼" onPress={moveTo(top + Math.max(1, rows - 1))} />
+                </Box>
+              ) : null}
+              {spin('spin-tasks', runningTasks.length > 0, C.main)}
+            </Box>
           </Box>
-          {shown.map(x => {
+          {shown.map((x, j) => {
             const mk = mark(x)
             return (
               <Box key={`task-${x.id}`} columnGap={1} width={iw} overflow="hidden">
@@ -2873,6 +2901,16 @@ export const register: Register = (on, options) => {
                     <Text color={mk.c}>{mk.g}</Text>
                   </Box>
                 )}
+                {/* The scrollbar, as on the agents' lanes: a click on a cell brings the window to that point of the list. */}
+                {isScroll ? (
+                  <Box key={`task-sb-${x.id}`} width={1} flexShrink={0}>
+                    <Button key={`task-track-${j}`} plain onPress={moveTo(trackTop(j, n, rows))}>
+                      <Text color={thumb && j >= thumb.start && j < thumb.start + thumb.size ? C.main : C.faint}>
+                        {thumb && j >= thumb.start && j < thumb.start + thumb.size ? '┃' : '│'}
+                      </Text>
+                    </Button>
+                  </Box>
+                ) : null}
               </Box>
             )
           })}
